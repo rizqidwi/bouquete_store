@@ -5,6 +5,8 @@
 # Tes manual: docker exec bouquetstore-db-backup /usr/local/bin/backup.sh
 # =========================================================
 
+name: bouquetstore-backup
+
 services:
   db-backup:
     build:

@@ -4,6 +4,8 @@
 # Crash/restart pada container aplikasi tidak memengaruhi container DB ini.
 # =========================================================
 
+name: bouquetstore-db
+
 services:
   db:
     image: mariadb:10.11

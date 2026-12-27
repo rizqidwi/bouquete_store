@@ -4,6 +4,8 @@
 # Jalankan: docker compose -f docker-compose.app.yml up -d --build
 # =========================================================
 
+name: bouquetstore-app
+
 services:
   app:
     build:
