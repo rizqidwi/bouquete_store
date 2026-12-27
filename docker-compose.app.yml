@@ -9,6 +9,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        APP_GIT_COMMIT: ${APP_GIT_COMMIT:-}
     image: bouquetstore-app:latest
     container_name: bouquetstore-app
     restart: unless-stopped

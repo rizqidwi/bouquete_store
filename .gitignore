@@ -1,6 +1,7 @@
 # Environment & Runtime State
 .env
 storage/installed.lock
+storage/maintenance.flag
 storage/sessions/*
 !storage/sessions/.gitkeep
 storage/ratelimit/*

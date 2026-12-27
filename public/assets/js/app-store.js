@@ -726,6 +726,7 @@ function renderAdminLayoutShell(activePage, activeSubNode = null) {
               ${item(`${ADMIN_BASE}/setup`, "Setup Toko", "setup")}
               ${item(`${ADMIN_BASE}/dp`, "Konfigurasi DP", "dp")}
               ${item(`${ADMIN_BASE}/bots`, "Bot Telegram", "bots")}
+              ${item(`${ADMIN_BASE}/system`, "Versi & Server", "system")}
             </div>
           </div>
 

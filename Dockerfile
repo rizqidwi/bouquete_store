@@ -1,5 +1,8 @@
 FROM php:8.2-apache
 
+ARG APP_GIT_COMMIT=""
+ENV APP_GIT_COMMIT=${APP_GIT_COMMIT}
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         default-mysql-client \

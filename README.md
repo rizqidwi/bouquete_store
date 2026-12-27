@@ -22,6 +22,7 @@ Path admin dapat dikonfigurasi di `config/app.php` (`admin_path` atau dipisah ke
 - **Setup Toko & Tema (`/setup`)**: Profil toko, jam operasional, upload logo toko & logo struk, serta pengaturan warna tema (aksen, latar, dan card).
 - **Konfigurasi DP & QRIS Statis (`/dp`)**: Mode DP `TIERED` (bertingkat berdasarkan range nominal), `PERCENT`, atau `FIXED`, batas nominal wajib lunas, opsi bayar lunas 100%, kode unik, dan upload gambar QRIS statis.
 - **Bot Telegram & Jadwal Otomatis (`/bots`)**: Monitoring status kesehatan bot (`getMe`), tambah/edit bot untuk **Backup Database (`.sql.gz`)** maupun **Rekap Pesanan Belum Selesai**, atur jam kirim harian (`HH:MM WIB`), ambil `chat_id` via `getUpdates`, uji kirim langsung, dan lihat riwayat log eksekusi.
+- **Kontrol Versi Aplikasi & Server (`/system`)**: Informasi versi aplikasi (`config/version.php`), cek pembaruan commit terbaru dari GitHub, kontrol **Mode Pemeliharaan (Maintenance Mode)** untuk storefront, sinkronisasi skema database, pembersihan cache/sesi lama, serta monitoring kesehatan server aplikasi (PHP, OPcache, disk, ekstensi) & server database (versi, latensi, ukuran DB, uptime).
 
 ### 3. Setup Wizard & Keamanan
 - **Installer Web (`/install`)**: Wizard 4 tahap (cek layanan PHP & MySQL, buat & import database `schema.sql`, isi profil toko, dan buat akun owner). Setelah selesai, installer otomatis terkunci melalui `storage/installed.lock`.
@@ -50,12 +51,13 @@ BouquetStore/
 │   ├── Controllers/            # Controller Storefront, Installer, Admin/*, dan Api/*
 │   ├── Core/                   # Autoloader, AppUrl, Auth, Controller, Database, Model, Request, Response, Router, View
 │   ├── Middlewares/            # AdminAuth, Csrf, Guest, InstallGuard, PayloadGuard, RateLimit, SecurityHeaders
-│   ├── Models/                 # Model PDO dengan pagination
-│   ├── Services/               # AppStateService, InstallService, InventoryService, PricingService, SchemaMigrator
+│   ├── Models/                 # Model PDO dengan pagination (termasuk TelegramBotModel)
+│   ├── Services/               # AppStateService, InstallService, InventoryService, OrderRecapService, PricingService, SchemaMigrator, SystemControlService, TelegramBotService
 │   └── Views/                  # Template HTML/PHP (storefront, admin, install, layouts)
 ├── config/
 │   ├── app.php                 # Pengaturan environment, timezone, base_url, admin_path/admin_host
 │   ├── database.php            # Membaca env DB_* (atau ditulis oleh /install)
+│   ├── version.php             # Metadata versi aplikasi, tanggal rilis, & repo GitHub
 │   └── apache-vhost-example.conf
 ├── database/
 │   ├── schema.sql              # Skema lengkap tabel MySQL/MariaDB
@@ -169,9 +171,10 @@ Service worker berjalan di container terpisah (`docker-compose.backup.yml`) dan 
 ## Operasi Harian Docker (Maintenance Terpisah)
 
 - **Update / Rebuild Aplikasi tanpa menyentuh Database:**
+  *(Opsional: aktifkan **Mode Pemeliharaan** di `/portal-admin/system` sebelum rebuild, lalu matikan kembali setelah selesai)*
   ```bash
   git pull origin main
-  docker compose -f docker-compose.app.yml up -d --build
+  APP_GIT_COMMIT=$(git rev-parse --short HEAD) docker compose -f docker-compose.app.yml up -d --build
   ```
 - **Restart Aplikasi saja (DB tetap hidup):**
   ```bash
@@ -212,3 +215,14 @@ Service worker berjalan di container terpisah (`docker-compose.backup.yml`) dan 
 | `POST` | `/api/v1/stock/{id}/adjust` | Admin (CSRF) | Penyesuaian mutasi stok manual |
 | `GET` | `/api/v1/customers` | Admin | Daftar pelanggan CRM |
 | `GET` / `POST` | `/api/v1/vouchers` | Admin | Daftar & tambah voucher promo |
+| `GET` / `POST` | `/api/v1/bots` | Admin (CSRF) | Daftar, tambah, & edit konfigurasi Bot Telegram |
+| `POST` | `/api/v1/bots/check-all` | Admin (CSRF) | Cek kesehatan (`getMe`) seluruh bot aktif |
+| `POST` | `/api/v1/bots/discover-chats` | Admin (CSRF) | Ambil daftar `chat_id` dari `getUpdates` bot |
+| `POST` | `/api/v1/bots/{id}/check` | Admin (CSRF) | Cek kesehatan satu bot |
+| `POST` | `/api/v1/bots/{id}/run` | Admin (CSRF) | Uji kirim backup DB atau rekap pesanan sekarang |
+| `POST` | `/api/v1/bots/{id}/delete` | Admin (CSRF) | Hapus konfigurasi bot |
+| `GET` | `/api/v1/system/overview` | Admin | Status versi aplikasi, server PHP/Docker, DB, & worker |
+| `POST` | `/api/v1/system/check-update` | Admin (CSRF) | Cek commit terbaru dari repositori GitHub |
+| `POST` | `/api/v1/system/maintenance` | Admin (CSRF) | Aktif/nonaktifkan Mode Pemeliharaan storefront |
+| `POST` | `/api/v1/system/migrate` | Admin (CSRF) | Jalankan sinkronisasi skema database (`SchemaMigrator`) |
+| `POST` | `/api/v1/system/clear-cache` | Admin (CSRF) | Bersihkan file rate-limit, sesi lama, & reset OPcache |

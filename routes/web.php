@@ -11,6 +11,7 @@ use App\Controllers\Admin\MasterController;
 use App\Controllers\Admin\OrderController;
 use App\Controllers\Admin\SetupController;
 use App\Controllers\Admin\StockController;
+use App\Controllers\Admin\SystemController;
 use App\Controllers\Api\BootstrapApiController;
 use App\Controllers\Api\BotsApiController;
 use App\Controllers\Api\CartApiController;
@@ -18,6 +19,7 @@ use App\Controllers\Api\CrmApiController;
 use App\Controllers\Api\OrderApiController;
 use App\Controllers\Api\StateSyncApiController;
 use App\Controllers\Api\StockApiController;
+use App\Controllers\Api\SystemApiController;
 use App\Controllers\InstallController;
 use App\Controllers\StorefrontController;
 use App\Core\AppUrl;
@@ -95,6 +97,7 @@ return static function (Router $router, ?Request $request = null): void {
             $r->get('/setup', [SetupController::class, 'show']);
             $r->get('/dp', [DpController::class, 'index']);
             $r->get('/bots', [BotsController::class, 'index']);
+            $r->get('/system', [SystemController::class, 'index']);
         });
 
         $router->group('/api/v1', [
@@ -121,6 +124,12 @@ return static function (Router $router, ?Request $request = null): void {
             $r->post('/bots/{id}/check', [BotsApiController::class, 'checkHealth']);
             $r->post('/bots/{id}/run', [BotsApiController::class, 'runNow']);
             $r->post('/bots/{id}/delete', [BotsApiController::class, 'destroy']);
+
+            $r->get('/system/overview', [SystemApiController::class, 'overview']);
+            $r->post('/system/check-update', [SystemApiController::class, 'checkUpdate']);
+            $r->post('/system/maintenance', [SystemApiController::class, 'toggleMaintenance']);
+            $r->post('/system/migrate', [SystemApiController::class, 'runMigrations']);
+            $r->post('/system/clear-cache', [SystemApiController::class, 'clearCache']);
         });
     }
 };
