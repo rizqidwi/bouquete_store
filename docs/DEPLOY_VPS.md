@@ -387,10 +387,11 @@ Masuk ke **Panel Admin** (`https://tokobuket.com/portal-admin` atau `https://adm
      - Klik **Simpan & Cek Koneksi**.
 3. Gunakan tombol **Kirim Backup Sekarang** / **Kirim Rekap Sekarang** untuk memastikan kedua bot berhasil mengirim ke Telegram. Worker `bouquetstore-db-backup` akan otomatis menjalankan jadwal harian setiap hari.
 
-### B. Monitoring Versi & Server (`/portal-admin/system`)
+### B. Monitoring Versi & Update Aplikasi 1-Klik (`/portal-admin/system`)
 - Pantau **Versi Aplikasi**, **Status Server Aplikasi & Database**, **Ruang Disk**, dan **Status Worker Bot**.
-- Gunakan tombol **Cek Pembaruan GitHub** untuk melihat apakah ada commit baru di repositori.
-- Gunakan **Mode Pemeliharaan** sebelum melakukan update aplikasi di VPS.
+- Klik **Cek Pembaruan GitHub** untuk membandingkan versi & commit lokal dengan GitHub.
+- Jika tersedia update baru, klik tombol **Update Aplikasi Sekarang** untuk mengunduh kode aplikasi terbaru langsung dari GitHub, menjalankan migrasi skema database otomatis, dan me-reset OPcache **tanpa perlu membuka terminal VPS** *(catatan: jika terdapat perubahan pada `Dockerfile`, `docker-compose.*.yml`, atau worker `docker/backup/`, lakukan rebuild lewat terminal/Portainer)*.
+- Gunakan **Mode Pemeliharaan** bila ingin menutup akses pelanggan sementara saat perawatan.
 
 ---
 

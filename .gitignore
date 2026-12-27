@@ -2,6 +2,8 @@
 .env
 storage/installed.lock
 storage/maintenance.flag
+storage/app_build.json
+storage/updater.lock
 storage/sessions/*
 !storage/sessions/.gitkeep
 storage/ratelimit/*

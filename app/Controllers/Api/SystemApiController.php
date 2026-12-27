@@ -26,6 +26,16 @@ final class SystemApiController extends Controller
         $this->json($res, $res['ok'] ? 200 : 502);
     }
 
+    public function applyUpdate(Request $request): void
+    {
+        $user = Auth::user();
+        $actor = (string)($user['username'] ?? 'admin');
+        $pdo = Database::pdo();
+
+        $res = SystemControlService::applyGithubUpdate($pdo, $actor);
+        $this->json($res, $res['ok'] ? 200 : 500);
+    }
+
     public function toggleMaintenance(Request $request): void
     {
         $enable = (bool)$request->input('enabled', false);

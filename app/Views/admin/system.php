@@ -267,13 +267,47 @@
           <div>Versi Lokal: <strong>v${escHtml(u.local_version || "-")}</strong> (<code class="font-mono">${escHtml(u.local_commit)}</code>) • Versi GitHub: <strong>v${escHtml(u.remote_version || "-")}</strong> (<code class="font-mono font-bold">${escHtml(u.remote_commit)}</code>)</div>
           <div>Pesan Commit (${escHtml(u.branch)}): ${escHtml(u.commit_msg)}</div>
           <div>Tanggal Commit: ${escHtml(u.commit_date || "-")}</div>
-          ${!u.up_to_date ? `<div class="mt-2 rounded-lg bg-white/80 p-2 font-mono text-[10px] text-ink">Update di VPS: git pull origin ${escHtml(u.branch)} && docker compose -f docker-compose.app.yml up -d --build</div>` : ""}
+          ${!u.up_to_date ? `
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <button id="applyUpdateBtn" type="button" onclick="applyGithubUpdateNow('${escHtml(u.remote_version || "")}', '${escHtml(u.remote_commit || "")}')"
+                class="rounded-xl bg-blush-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blush-700">
+                Update Aplikasi Sekarang (v${escHtml(u.remote_version || "-")} • #${escHtml(u.remote_commit || "-")})
+              </button>
+              <span class="text-[10px] opacity-80">Memperbarui kode aplikasi &amp; skema DB langsung dari GitHub tanpa terminal.</span>
+            </div>
+          ` : ""}
         </div>
       `;
       showToast(u.message);
     } finally {
       btn.disabled = false;
       btn.textContent = orig;
+    }
+  }
+
+  async function applyGithubUpdateNow(remoteVer, remoteSha) {
+    if (!confirm(`Perbarui kode aplikasi ke v${remoteVer} (#${remoteSha}) langsung dari GitHub?\n\nKonfigurasi database, tema/profil toko, serta file upload tetap aman dan tidak ditimpa.`)) {
+      return;
+    }
+    const btn = document.getElementById("applyUpdateBtn");
+    const orig = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Mengunduh & Memasang Update...";
+    }
+    showToast("Mengunduh pembaruan dari GitHub...");
+    try {
+      const res = await apiPostJson("/api/v1/system/apply-update", {});
+      if (!res.ok) {
+        return showToast(res.data?.message || "Gagal memperbarui aplikasi.");
+      }
+      showToast(res.data.message || "Update berhasil!");
+      setTimeout(() => window.location.reload(), 1000);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
     }
   }
 

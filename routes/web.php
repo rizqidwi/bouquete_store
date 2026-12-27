@@ -129,6 +129,7 @@ return static function (Router $router, ?Request $request = null): void {
 
             $r->get('/system/overview', [SystemApiController::class, 'overview']);
             $r->post('/system/check-update', [SystemApiController::class, 'checkUpdate']);
+            $r->post('/system/apply-update', [SystemApiController::class, 'applyUpdate']);
             $r->post('/system/maintenance', [SystemApiController::class, 'toggleMaintenance']);
             $r->post('/system/migrate', [SystemApiController::class, 'runMigrations']);
             $r->post('/system/clear-cache', [SystemApiController::class, 'clearCache']);

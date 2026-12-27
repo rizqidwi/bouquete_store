@@ -101,10 +101,25 @@ final class SystemControlService
             }
         }
 
+        $baseCommit = $commit;
+        $buildFile = $rootDir . '/storage/app_build.json';
+        if (is_file($buildFile)) {
+            $buildData = json_decode((string)@file_get_contents($buildFile), true);
+            $versionCfg = require $rootDir . '/config/version.php';
+            if (is_array($buildData) && !empty($buildData['commit_full'])) {
+                $sameImageBase = (string)($buildData['applied_from_commit'] ?? '') === $baseCommit;
+                $sameVersion = (string)($buildData['version'] ?? '') === (string)($versionCfg['version'] ?? '');
+                if ($sameImageBase && $sameVersion) {
+                    $commit = (string)$buildData['commit_full'];
+                }
+            }
+        }
+
         return [
             'branch'       => $branch !== '' ? $branch : (string)((require $rootDir . '/config/version.php')['github_branch'] ?? 'main'),
             'commit_full'  => $commit,
             'commit_short' => $commit !== '' ? substr($commit, 0, 7) : '',
+            'base_commit'  => $baseCommit,
             'has_git_dir'  => is_dir($rootDir . '/.git'),
         ];
     }
@@ -225,6 +240,7 @@ final class SystemControlService
                 'github_repo'  => (string)($versionCfg['github_repo'] ?? ''),
                 'github_branch'=> (string)($versionCfg['github_branch'] ?? 'main'),
                 'git'          => $git,
+                'can_self_update' => is_writable($rootDir . '/app') && is_writable($rootDir . '/config/version.php'),
                 'maintenance'  => $maintenance,
             ],
             'server' => [
@@ -337,8 +353,205 @@ final class SystemControlService
             'html_url'         => (string)($data['html_url'] ?? ''),
             'up_to_date'       => $upToDate,
             'has_local_sha'    => $localFull !== '',
+            'can_self_update'  => is_writable(dirname(__DIR__, 2) . '/app') && is_writable(dirname(__DIR__, 2) . '/config/version.php'),
             'message'          => $summaryMsg,
         ];
+    }
+
+    public static function applyGithubUpdate(PDO $pdo, string $actor): array
+    {
+        $rootDir = dirname(__DIR__, 2);
+        if (!is_writable($rootDir . '/app') || !is_writable($rootDir . '/config/version.php')) {
+            return [
+                'ok'      => false,
+                'message' => 'Folder aplikasi (app/ & config/version.php) belum memiliki izin tulis untuk update otomatis. Rebuild container dengan image terbaru untuk mengaktifkan izin ini.',
+            ];
+        }
+        if (!class_exists(\PharData::class)) {
+            return ['ok' => false, 'message' => 'Ekstensi PHP Phar tidak tersedia untuk mengekstrak arsip update.'];
+        }
+
+        $lockPath = $rootDir . '/storage/updater.lock';
+        $lockFp = @fopen($lockPath, 'c');
+        if ($lockFp === false || !flock($lockFp, LOCK_EX | LOCK_NB)) {
+            if (is_resource($lockFp)) {
+                fclose($lockFp);
+            }
+            return ['ok' => false, 'message' => 'Proses update lain sedang berjalan. Tunggu beberapa saat.'];
+        }
+
+        $tmpBase = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'bq_upd_' . bin2hex(random_bytes(4));
+        $tarGzPath = $tmpBase . '.tar.gz';
+        $tarPath = $tmpBase . '.tar';
+        $extractDir = $tmpBase . '_ext';
+
+        try {
+            $check = self::checkGithubUpdate();
+            if (!$check['ok']) {
+                return $check;
+            }
+            if (!empty($check['up_to_date'])) {
+                return ['ok' => true, 'already_up_to_date' => true, 'message' => $check['message']];
+            }
+
+            $repo = (string)$check['repo'];
+            $branch = (string)$check['branch'];
+            $tarUrl = 'https://api.github.com/repos/' . $repo . '/tarball/' . rawurlencode($branch);
+
+            $fh = @fopen($tarGzPath, 'wb');
+            if ($fh === false) {
+                throw new \RuntimeException('Tidak dapat membuat file sementara untuk unduhan update.');
+            }
+            $ch = curl_init($tarUrl);
+            curl_setopt_array($ch, [
+                CURLOPT_FILE           => $fh,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS      => 5,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT        => 60,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_HTTPHEADER     => [
+                    'Accept: application/vnd.github+json',
+                    'User-Agent: BouquetStore-App/' . ($check['local_version'] ?? '1.0.0'),
+                ],
+            ]);
+            $ok = curl_exec($ch);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr = curl_error($ch);
+            curl_close($ch);
+            fclose($fh);
+
+            if ($ok === false || $httpCode !== 200 || !is_file($tarGzPath) || filesize($tarGzPath) < 20480) {
+                throw new \RuntimeException('Gagal mengunduh arsip update dari GitHub' . ($curlErr !== '' ? ": {$curlErr}" : " (HTTP {$httpCode})."));
+            }
+
+            @mkdir($extractDir, 0775, true);
+            $phar = new \PharData($tarGzPath);
+            $phar->decompress(); // creates $tarPath
+            $tar = new \PharData($tarPath);
+            $tar->extractTo($extractDir, null, true);
+
+            // GitHub tarball wraps files in a single top-level directory <owner>-<repo>-<sha>
+            $srcRoot = null;
+            foreach (scandir($extractDir) ?: [] as $entry) {
+                if ($entry === '.' || $entry === '..') {
+                    continue;
+                }
+                $candidate = $extractDir . DIRECTORY_SEPARATOR . $entry;
+                if (is_dir($candidate) && is_file($candidate . '/app/Core/Router.php') && is_file($candidate . '/config/version.php')) {
+                    $srcRoot = $candidate;
+                    break;
+                }
+            }
+            if ($srcRoot === null) {
+                throw new \RuntimeException('Struktur arsip update dari GitHub tidak valid.');
+            }
+
+            // Copy only application code directories & files (preserve config/database.php, config/app.php, storage/, public/uploads/, .env, .git/)
+            foreach (['app', 'routes', 'database', 'public/assets', 'docs'] as $relDir) {
+                $src = $srcRoot . '/' . $relDir;
+                if (is_dir($src)) {
+                    self::copyDirectoryRecursive($src, $rootDir . '/' . $relDir);
+                }
+            }
+            foreach (['public/index.php', 'public/.htaccess', 'config/version.php', '.htaccess'] as $relFile) {
+                $srcFile = $srcRoot . '/' . $relFile;
+                if (is_file($srcFile)) {
+                    $destFile = $rootDir . '/' . $relFile;
+                    $destParent = dirname($destFile);
+                    if (!is_dir($destParent)) {
+                        @mkdir($destParent, 0775, true);
+                    }
+                    if (!@copy($srcFile, $destFile)) {
+                        throw new \RuntimeException("Gagal menyalin file {$relFile}.");
+                    }
+                }
+            }
+
+            $newVersionCfg = require $rootDir . '/config/version.php';
+            $newVersion = (string)($newVersionCfg['version'] ?? $check['remote_version'] ?? '1.0.0');
+            $gitBefore = self::getLocalGitInfo();
+
+            file_put_contents($rootDir . '/storage/app_build.json', json_encode([
+                'version'             => $newVersion,
+                'commit_full'         => (string)$check['remote_sha'],
+                'commit_short'        => (string)$check['remote_commit'],
+                'applied_from_commit' => (string)($gitBefore['base_commit'] ?? ''),
+                'updated_at'          => date('Y-m-d H:i:s'),
+                'updated_by'          => $actor,
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+
+            $addedMigrations = SchemaMigrator::ensureUpToDate($pdo, true);
+            if (function_exists('opcache_reset')) {
+                @opcache_reset();
+            }
+
+            $migInfo = empty($addedMigrations)
+                ? 'skema DB sudah sinkron'
+                : count($addedMigrations) . ' perubahan skema DB diterapkan';
+
+            return [
+                'ok'               => true,
+                'version'          => $newVersion,
+                'commit_short'     => (string)$check['remote_commit'],
+                'added_migrations' => $addedMigrations,
+                'message'          => "Aplikasi berhasil diperbarui ke v{$newVersion} (#{$check['remote_commit']}, {$migInfo}).",
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Update gagal: ' . $e->getMessage()];
+        } finally {
+            @unlink($tarGzPath);
+            @unlink($tarPath);
+            if (is_dir($extractDir)) {
+                self::removeDirectoryRecursive($extractDir);
+            }
+            flock($lockFp, LOCK_UN);
+            fclose($lockFp);
+        }
+    }
+
+    private static function copyDirectoryRecursive(string $srcDir, string $dstDir): void
+    {
+        if (!is_dir($dstDir) && !@mkdir($dstDir, 0775, true) && !is_dir($dstDir)) {
+            throw new \RuntimeException("Gagal membuat direktori {$dstDir}.");
+        }
+        $items = scandir($srcDir);
+        if ($items === false) {
+            return;
+        }
+        foreach ($items as $item) {
+            if ($item === '.' || $item === '..') {
+                continue;
+            }
+            $srcPath = $srcDir . DIRECTORY_SEPARATOR . $item;
+            $dstPath = $dstDir . DIRECTORY_SEPARATOR . $item;
+            if (is_dir($srcPath)) {
+                self::copyDirectoryRecursive($srcPath, $dstPath);
+            } else {
+                if (!@copy($srcPath, $dstPath)) {
+                    throw new \RuntimeException("Gagal menyalin file ke {$dstPath}.");
+                }
+            }
+        }
+    }
+
+    private static function removeDirectoryRecursive(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+        foreach (scandir($dir) ?: [] as $item) {
+            if ($item === '.' || $item === '..') {
+                continue;
+            }
+            $path = $dir . DIRECTORY_SEPARATOR . $item;
+            if (is_dir($path)) {
+                self::removeDirectoryRecursive($path);
+            } else {
+                @unlink($path);
+            }
+        }
+        @rmdir($dir);
     }
 
     private static function fetchRemoteAppVersion(string $repo, string $branch, string $uaVersion): string

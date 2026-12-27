@@ -26,7 +26,19 @@ RUN mkdir -p /opt/bouquetstore \
     && cp /var/www/html/docker/entrypoint.sh /usr/local/bin/bouquetstore-entrypoint.sh \
     && sed -i 's/\r$//' /usr/local/bin/bouquetstore-entrypoint.sh \
     && chmod +x /usr/local/bin/bouquetstore-entrypoint.sh \
-    && chown -R www-data:www-data /var/www/html/storage /var/www/html/public/uploads /var/www/html/config/database.php
+    && chown -R www-data:www-data \
+        /var/www/html/app \
+        /var/www/html/routes \
+        /var/www/html/database \
+        /var/www/html/docs \
+        /var/www/html/public/assets \
+        /var/www/html/public/index.php \
+        /var/www/html/public/.htaccess \
+        /var/www/html/.htaccess \
+        /var/www/html/storage \
+        /var/www/html/public/uploads \
+        /var/www/html/config/database.php \
+        /var/www/html/config/version.php
 
 EXPOSE 80
 

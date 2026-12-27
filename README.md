@@ -22,7 +22,7 @@ Path admin dapat dikonfigurasi di `config/app.php` (`admin_path` atau dipisah ke
 - **Setup Toko & Tema (`/setup`)**: Profil toko, jam operasional, upload logo toko & logo struk, serta pengaturan warna tema (aksen, latar, dan card).
 - **Konfigurasi DP & QRIS Statis (`/dp`)**: Mode DP `TIERED` (bertingkat berdasarkan range nominal), `PERCENT`, atau `FIXED`, batas nominal wajib lunas, opsi bayar lunas 100%, kode unik, dan upload gambar QRIS statis.
 - **Bot Telegram & Jadwal Otomatis (`/bots`)**: Monitoring status kesehatan bot (`getMe`), tambah/edit bot untuk **Backup Database (`.sql.gz`)** maupun **Rekap Pesanan Belum Selesai**, atur jam kirim harian (`HH:MM WIB`), ambil `chat_id` via `getUpdates`, uji kirim langsung, dan lihat riwayat log eksekusi.
-- **Kontrol Versi Aplikasi & Server (`/system`)**: Informasi versi aplikasi (`config/version.php`), cek pembaruan commit terbaru dari GitHub, kontrol **Mode Pemeliharaan (Maintenance Mode)** untuk storefront, sinkronisasi skema database, pembersihan cache/sesi lama, serta monitoring kesehatan server aplikasi (PHP, OPcache, disk, ekstensi) & server database (versi, latensi, ukuran DB, uptime).
+- **Kontrol Versi Aplikasi & Server (`/system`)**: Informasi versi aplikasi (`config/version.php`), cek pembaruan commit terbaru dari GitHub beserta tombol **Update Aplikasi Sekarang** (unduh arsip kode terbaru dari GitHub, auto-migrate DB, & reset OPcache tanpa terminal), kontrol **Mode Pemeliharaan (Maintenance Mode)** untuk storefront, sinkronisasi skema database, pembersihan cache/sesi lama, serta monitoring kesehatan server aplikasi & server database.
 
 ### 3. Setup Wizard & Keamanan
 - **Installer Web (`/install`)**: Wizard 4 tahap (cek layanan PHP & MySQL, buat & import database `schema.sql`, isi profil toko, dan buat akun owner). Setelah selesai, installer otomatis terkunci melalui `storage/installed.lock`.
@@ -224,7 +224,8 @@ Service worker berjalan di container terpisah (`docker-compose.backup.yml`) dan 
 | `POST` | `/api/v1/bots/{id}/run` | Admin (CSRF) | Uji kirim backup DB atau rekap pesanan sekarang |
 | `POST` | `/api/v1/bots/{id}/delete` | Admin (CSRF) | Hapus konfigurasi bot |
 | `GET` | `/api/v1/system/overview` | Admin | Status versi aplikasi, server PHP/Docker, DB, & worker |
-| `POST` | `/api/v1/system/check-update` | Admin (CSRF) | Cek commit terbaru dari repositori GitHub |
+| `POST` | `/api/v1/system/check-update` | Admin (CSRF) | Cek commit & versi terbaru dari repositori GitHub |
+| `POST` | `/api/v1/system/apply-update` | Admin (CSRF) | Unduh & terapkan pembaruan aplikasi langsung dari GitHub + migrasi DB |
 | `POST` | `/api/v1/system/maintenance` | Admin (CSRF) | Aktif/nonaktifkan Mode Pemeliharaan storefront |
 | `POST` | `/api/v1/system/migrate` | Admin (CSRF) | Jalankan sinkronisasi skema database (`SchemaMigrator`) |
 | `POST` | `/api/v1/system/clear-cache` | Admin (CSRF) | Bersihkan file rate-limit, sesi lama, & reset OPcache |
