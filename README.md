@@ -28,14 +28,15 @@ Path admin dapat dikonfigurasi di `config/app.php` (`admin_path` atau dipisah ke
 
 ---
 
-## Arsitektur Docker (Server Aplikasi & Database Terpisah)
+## Arsitektur Docker (Server Aplikasi, Database, & Backup Terpisah)
 
-Deployment Docker dipisahkan menjadi **2 stack independen**:
+Deployment Docker dipisahkan menjadi **3 stack independen**:
 1. **Database Server (`docker-compose.db.yml`)** — Menjalankan `mariadb:10.11` (`bouquetstore-db`) dengan named volume persisten `bouquetstore_db_data` dan network `bouquetstore_net`.
 2. **Application Server (`docker-compose.app.yml`)** — Menjalankan `php:8.2-apache` (`bouquetstore-app`) dengan named volume `bouquetstore_app_uploads` & `bouquetstore_app_storage`.
+3. **Database Backup Service (`docker-compose.backup.yml`)** — Menjalankan container cron ringan (`bouquetstore-db-backup`) yang melakukan `mariadb-dump`, mengompres ke `.sql.gz`, dan mengirim file backup otomatis setiap hari ke **Telegram**.
 
-Karena terpisah dalam dua container & dua file Compose berbeda:
-- Jika container **aplikasi crash, di-restart, di-rebuild, atau dihentikan** (`docker compose -f docker-compose.app.yml down`), **container database tetap berjalan tanpa terdampak**.
+Karena masing-masing berada di file Compose dan container terpisah:
+- Jika container **aplikasi atau backup crash, di-restart, di-rebuild, atau dihentikan**, **container database tetap berjalan tanpa terdampak**.
 - Anda juga dapat memindahkan database ke VPS lain cukup dengan mengubah `DB_HOST` di `.env`.
 
 ---
@@ -60,6 +61,7 @@ BouquetStore/
 │   └── seed.sql                # Template master opsional (DP tier, kategori, budget, grup custom)
 ├── docker/
 │   ├── apache/000-default.conf # VirtualHost Apache dengan DocumentRoot /var/www/html/public
+│   ├── backup/                 # Dockerfile, entrypoint cron, & skrip backup ke Telegram
 │   ├── php/php.ini             # Konfigurasi PHP produksi & OPcache
 │   └── entrypoint.sh           # Inisialisasi permission folder storage & uploads
 ├── docs/                       # Dokumentasi BRD, PRD, dan arsitektur MVC
@@ -78,6 +80,7 @@ BouquetStore/
 ├── .htaccess
 ├── Dockerfile
 ├── docker-compose.app.yml      # Stack server aplikasi (terpisah)
+├── docker-compose.backup.yml   # Stack service backup otomatis ke Telegram (terpisah)
 └── docker-compose.db.yml       # Stack server database (terpisah)
 ```
 
@@ -143,6 +146,32 @@ server {
 ```
 > HTTPS dibutuhkan agar fitur **Web Bluetooth API** untuk cetak struk thermal dan flag cookie `Secure` berjalan optimal.
 
+### 6. Aktifkan Service Backup Database Otomatis ke Telegram
+Service backup berjalan di container terpisah (`docker-compose.backup.yml`) dan secara default melakukan dump setiap hari pukul **02:00 WIB** (`BACKUP_CRON=0 2 * * *`).
+
+1. **Dapatkan `TELEGRAM_CHAT_ID`**:
+   - Buka bot Telegram Anda dan kirim pesan `/start` (atau masukkan bot ke grup tujuan lalu kirim pesan di grup tersebut).
+   - Jalankan perintah berikut untuk melihat `chat.id` Anda:
+     ```bash
+     curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getUpdates"
+     ```
+2. **Isi variabel di `.env`** (jangan pernah commit `.env` ke Git):
+   ```env
+   TELEGRAM_BOT_TOKEN=token_bot_dari_botfather
+   TELEGRAM_CHAT_ID=id_chat_atau_grup_anda
+   BACKUP_CRON=0 2 * * *
+   BACKUP_RETENTION_DAYS=7
+   ```
+3. **Jalankan service backup:**
+   ```bash
+   docker compose -f docker-compose.backup.yml up -d --build
+   ```
+4. **Tes backup langsung (manual) & cek log:**
+   ```bash
+   docker exec bouquetstore-db-backup /usr/local/bin/backup.sh
+   docker compose -f docker-compose.backup.yml logs -f db-backup
+   ```
+
 ---
 
 ## Operasi Harian Docker (Maintenance Terpisah)
@@ -156,14 +185,15 @@ server {
   ```bash
   docker compose -f docker-compose.app.yml restart app
   ```
-- **Cek Log Aplikasi / Database:**
+- **Cek Log Aplikasi / Database / Backup:**
   ```bash
   docker compose -f docker-compose.app.yml logs -f app
   docker compose -f docker-compose.db.yml logs -f db
+  docker compose -f docker-compose.backup.yml logs -f db-backup
   ```
-- **Backup Database MariaDB:**
+- **Restore Database dari File `.sql.gz`:**
   ```bash
-  docker exec bouquetstore-db sh -c 'mysqldump -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' > backup_$(date +%F).sql
+  gunzip -c backup_file.sql.gz | docker exec -i bouquetstore-db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"'
   ```
 
 ---

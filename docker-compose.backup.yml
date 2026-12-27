@@ -1,0 +1,40 @@
+# =========================================================
+# BouquetStore — Automated Daily Database Backup -> Telegram
+# Pastikan stack DB sudah berjalan (docker compose -f docker-compose.db.yml up -d)
+# Jalankan: docker compose -f docker-compose.backup.yml up -d --build
+# Tes manual: docker exec bouquetstore-db-backup /usr/local/bin/backup.sh
+# =========================================================
+
+services:
+  db-backup:
+    build:
+      context: .
+      dockerfile: docker/backup/Dockerfile
+    image: bouquetstore-db-backup:latest
+    container_name: bouquetstore-db-backup
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Jakarta
+      DB_HOST: ${DB_HOST:-bouquetstore-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-bouquetstore_db}
+      DB_USERNAME: ${DB_USERNAME:-bouquetstore}
+      DB_PASSWORD: ${DB_PASSWORD:-change_this_db_password}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+      RUN_ON_STARTUP: ${RUN_ON_STARTUP:-0}
+    volumes:
+      - bouquetstore_db_backups:/backups
+    networks:
+      - bouquetstore_net
+
+volumes:
+  bouquetstore_db_backups:
+    name: bouquetstore_db_backups
+
+networks:
+  bouquetstore_net:
+    external: true
+    name: bouquetstore_net
