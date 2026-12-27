@@ -64,6 +64,34 @@ docker compose version
 
 *(Opsional jika memakai user non-root: `sudo usermod -aG docker $USER`, lalu logout dan login ulang).*
 
+### Install Portainer CE (UI Monitoring & Manajemen Container Docker)
+Portainer memudahkan Anda memantau status container (`bouquetstore-db`, `bouquetstore-app`, `bouquetstore-db-backup`), melihat log, dan restart container lewat browser.
+
+1. Buat volume persisten dan jalankan container Portainer (di-bind ke `127.0.0.1:9443` agar tidak terbuka langsung ke internet):
+   ```bash
+   docker volume create portainer_data
+
+   docker run -d \
+     -p 127.0.0.1:9443:9443 \
+     --name portainer \
+     --restart=always \
+     -v /var/run/docker.sock:/var/run/docker.sock \
+     -v portainer_data:/data \
+     portainer/portainer-ce:lts
+   ```
+2. Verifikasi Portainer berjalan:
+   ```bash
+   docker ps --filter name=portainer
+   ```
+3. **Cara Akses Portainer dengan Aman:**
+   - **Cara 1 (Tanpa subdomain — lewat SSH Tunnel dari laptop Anda):**
+     ```bash
+     ssh -L 9443:127.0.0.1:9443 root@IP_VPS_ANDA
+     ```
+     Lalu buka di browser laptop: `https://localhost:9443` *(terima peringatan sertifikat self-signed)*.
+   - **Cara 2 (Lewat Subdomain HTTPS `portainer.tokobuket.com`):** Lihat **Langkah D** pada bagian Setting Domain di bawah.
+4. Pada kunjungan pertama, segera buat **Username & Password Admin Portainer** (jika terlambat dan Portainer terkunci timeout keamanan, cukup jalankan `docker restart portainer` lalu buka ulang).
+
 ---
 
 ## 3. Clone Repositori & Konfigurasi `.env`
@@ -147,6 +175,7 @@ Di panel DNS domain Anda (Cloudflare, Niagahoster, Namecheap, dll.), buat record
 | `A` | `@` | `IP_VPS_ANDA` | Domain utama (`tokobuket.com`) |
 | `A` | `www` | `IP_VPS_ANDA` | Subdomain `www.tokobuket.com` |
 | `A` | `admin` *(opsional)* | `IP_VPS_ANDA` | Hanya jika ingin memisah panel admin ke `admin.tokobuket.com` |
+| `A` | `portainer` *(opsional)* | `IP_VPS_ANDA` | Hanya jika ingin akses Portainer via `portainer.tokobuket.com` |
 
 > **Catatan jika memakai Cloudflare Proxy (awan oranye):** Setelah SSL Certbot terpasang di langkah berikutnya, pastikan mode SSL/TLS di dashboard Cloudflare disetel ke **Full (strict)** agar tidak terjadi *redirect loop*.
 
@@ -262,6 +291,53 @@ Secara bawaan, panel admin dapat diakses di `https://tokobuket.com/portal-admin`
 Hasilnya:
 - **Toko Pelanggan:** `https://tokobuket.com/`
 - **Panel Admin:** `https://admin.tokobuket.com/` (akses ke `https://tokobuket.com/portal-admin` akan otomatis `404`)
+
+---
+
+### Langkah D (Opsional): Subdomain HTTPS untuk Portainer (`portainer.tokobuket.com`)
+
+Jika ingin membuka Portainer lewat domain tanpa SSH Tunnel:
+
+#### Dengan Nginx + Certbot:
+```bash
+sudo nano /etc/nginx/sites-available/portainer
+```
+Isi dengan:
+```nginx
+server {
+    listen 80;
+    server_name portainer.tokobuket.com;
+
+    location / {
+        proxy_pass https://127.0.0.1:9443;
+        proxy_ssl_verify off;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
+```
+Aktifkan dan pasang SSL:
+```bash
+sudo ln -s /etc/nginx/sites-available/portainer /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d portainer.tokobuket.com
+```
+
+#### Atau dengan Caddy (`Caddyfile`):
+```caddyfile
+portainer.tokobuket.com {
+    reverse_proxy https://127.0.0.1:9443 {
+        transport http {
+            tls_insecure_skip_verify
+        }
+    }
+}
+```
 
 ---
 
