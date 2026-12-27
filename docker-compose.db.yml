@@ -1,0 +1,39 @@
+# =========================================================
+# BouquetStore — Database Server Stack (Terpisah dari Aplikasi)
+# Jalankan: docker compose -f docker-compose.db.yml up -d
+# Crash/restart pada container aplikasi tidak memengaruhi container DB ini.
+# =========================================================
+
+services:
+  db:
+    image: mariadb:10.11
+    container_name: bouquetstore-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-change_this_root_password}
+      MARIADB_DATABASE: ${DB_DATABASE:-bouquetstore_db}
+      MARIADB_USER: ${DB_USERNAME:-bouquetstore}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-change_this_db_password}
+      TZ: Asia/Jakarta
+    volumes:
+      - bouquetstore_db_data:/var/lib/mysql
+    # Aktifkan hanya jika perlu akses DB dari host/localhost (misal untuk backup/GUI):
+    # ports:
+    #   - "127.0.0.1:3306:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - bouquetstore_net
+
+volumes:
+  bouquetstore_db_data:
+    name: bouquetstore_db_data
+
+networks:
+  bouquetstore_net:
+    name: bouquetstore_net
+    driver: bridge

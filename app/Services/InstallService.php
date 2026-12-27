@@ -152,7 +152,11 @@ final class InstallService
         $pass = (string)($dbConfig['password'] ?? '');
 
         $pdo = self::connectServerOnly($host, $port, $user, $pass);
-        $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        try {
+            $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        } catch (Throwable) {
+            // Non-root/managed DB users (e.g. Docker MARIADB_DATABASE) may lack global CREATE privilege
+        }
         $pdo->exec("USE `{$dbName}`");
 
         $rootDir = dirname(__DIR__, 2);

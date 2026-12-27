@@ -1,0 +1,48 @@
+# =========================================================
+# BouquetStore — Application Server Stack (Terpisah dari Database)
+# Pastikan stack DB sudah berjalan (docker compose -f docker-compose.db.yml up -d)
+# Jalankan: docker compose -f docker-compose.app.yml up -d --build
+# =========================================================
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bouquetstore-app:latest
+    container_name: bouquetstore-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-0}
+      DB_DRIVER: mysql
+      DB_HOST: ${DB_HOST:-bouquetstore-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-bouquetstore_db}
+      DB_USERNAME: ${DB_USERNAME:-bouquetstore}
+      DB_PASSWORD: ${DB_PASSWORD:-change_this_db_password}
+      TZ: Asia/Jakarta
+    volumes:
+      - bouquetstore_app_uploads:/var/www/html/public/uploads
+      - bouquetstore_app_storage:/var/www/html/storage
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - bouquetstore_net
+
+volumes:
+  bouquetstore_app_uploads:
+    name: bouquetstore_app_uploads
+  bouquetstore_app_storage:
+    name: bouquetstore_app_storage
+
+networks:
+  bouquetstore_net:
+    external: true
+    name: bouquetstore_net

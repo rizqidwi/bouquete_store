@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+storage/installed.lock
+storage/sessions/sess_*
+storage/ratelimit/*.json
+public/uploads/products/*
+!public/uploads/products/.gitkeep
+public/uploads/proofs/*
+!public/uploads/proofs/.gitkeep
+database/*.sqlite
+database/*.sqlite3
+*.log
+.DS_Store
+Thumbs.db
