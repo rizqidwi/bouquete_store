@@ -126,21 +126,77 @@ final class AppStateService
     {
         $sql = $onlyActive ? 'SELECT * FROM products WHERE is_active = 1 ORDER BY id ASC' : 'SELECT * FROM products ORDER BY id ASC';
         $rows = $pdo->query($sql)->fetchAll();
-        return array_map(static fn($p) => [
-            'id'           => $p['code'],
-            'name'         => $p['name'],
-            'category'     => $p['category'],
-            'price'        => (float)$p['price'],
-            'badge'        => $p['badge'] ?? '',
-            'desc'         => $p['description'] ?? '',
-            'imageDataUrl' => self::resolvePublicPath($p['image_path'] ?? null),
-            'isActive'     => (int)$p['is_active'] === 1,
-        ], $rows);
+        return array_map(static function ($p): array {
+            $rawImages = [];
+            if (!empty($p['images_json'])) {
+                $decodedImgs = json_decode((string)$p['images_json'], true);
+                if (is_array($decodedImgs)) {
+                    $rawImages = $decodedImgs;
+                }
+            }
+            if (empty($rawImages) && !empty($p['image_path'])) {
+                $rawImages = [(string)$p['image_path']];
+            }
+
+            $resolvedImages = [];
+            foreach ($rawImages as $imgItem) {
+                $resolved = self::resolvePublicPath(is_string($imgItem) ? $imgItem : null);
+                if ($resolved !== null) {
+                    $resolvedImages[] = $resolved;
+                }
+            }
+
+            $sizes = [];
+            if (!empty($p['sizes_json'])) {
+                $decodedSizes = json_decode((string)$p['sizes_json'], true);
+                if (is_array($decodedSizes)) {
+                    foreach ($decodedSizes as $idx => $sz) {
+                        if (!is_array($sz)) {
+                            continue;
+                        }
+                        $szName = trim((string)($sz['name'] ?? ''));
+                        $szPrice = (float)($sz['price'] ?? 0);
+                        if ($szName === '' || $szPrice <= 0) {
+                            continue;
+                        }
+                        $sizes[] = [
+                            'id'    => (string)($sz['id'] ?? ('PSZ-' . ($idx + 1))),
+                            'name'  => $szName,
+                            'desc'  => trim((string)($sz['desc'] ?? '')),
+                            'price' => $szPrice,
+                        ];
+                    }
+                }
+            }
+
+            $basePrice = (float)$p['price'];
+            if (!empty($sizes)) {
+                $basePrice = min(array_map(static fn($s) => (float)$s['price'], $sizes));
+            }
+
+            return [
+                'id'           => $p['code'],
+                'name'         => $p['name'],
+                'category'     => $p['category'],
+                'price'        => $basePrice,
+                'badge'        => $p['badge'] ?? '',
+                'desc'         => $p['description'] ?? '',
+                'imageDataUrl' => $resolvedImages[0] ?? null,
+                'images'       => $resolvedImages,
+                'sizes'        => $sizes,
+                'isActive'     => (int)$p['is_active'] === 1,
+            ];
+        }, $rows);
     }
 
     private static function fetchMaster(PDO $pdo): array
     {
         $cats = $pdo->query('SELECT name FROM product_categories ORDER BY sort_order ASC, id ASC')->fetchAll(PDO::FETCH_COLUMN);
+        $productSizesRows = $pdo->query('SELECT name, description FROM product_sizes ORDER BY sort_order ASC, id ASC')->fetchAll();
+        $productSizes = array_map(static fn($r) => [
+            'name' => (string)$r['name'],
+            'desc' => (string)($r['description'] ?? ''),
+        ], $productSizesRows);
         $budgets = $pdo->query('SELECT amount FROM budget_presets ORDER BY amount ASC')->fetchAll(PDO::FETCH_COLUMN);
         $groups = $pdo->query('SELECT * FROM custom_groups ORDER BY sort_order ASC, id ASC')->fetchAll();
 
@@ -202,6 +258,7 @@ final class AppStateService
 
         return [
             'productCategories' => array_values($cats),
+            'productSizes'      => array_values($productSizes),
             'budgetPresets'     => array_map('floatval', $budgets),
             'customGroups'      => $mappedGroups,
         ];

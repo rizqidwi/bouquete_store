@@ -36,8 +36,18 @@ use App\Core\View;
           <span id="greetingStepNum" class="flex h-6 w-6 items-center justify-center rounded-full bg-blush-100 text-xs font-extrabold text-blush-700">8</span>
           Kartu Ucapan &amp; Catatan Florist
         </h2>
-        <textarea id="greetingInput" rows="2" placeholder="Contoh: Happy Graduation Sinta!"
-          class="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm outline-none focus:border-blush-500"></textarea>
+        <div class="space-y-3">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Isi Kartu Ucapan (Untuk Penerima - Opsional)</label>
+            <textarea id="greetingInput" rows="2" placeholder="Contoh: Happy Graduation Sinta! Semoga sukses selalu."
+              class="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm outline-none focus:border-blush-500"></textarea>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-stone-600">Catatan untuk Toko / Florist (Opsional)</label>
+            <textarea id="floristNoteInput" rows="2" placeholder="Contoh: Tolong rangkai lebih rimbun, pita warna gold, ambil jam 10 pagi."
+              class="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm outline-none focus:border-blush-500"></textarea>
+          </div>
+        </div>
       </section>
     </div>
 
@@ -82,7 +92,8 @@ use App\Core\View;
   let draft = {
     budget: 150000,
     selections: {},
-    greetingText: "Happy Graduation! Sukses selalu ke depannya."
+    greetingText: "",
+    floristNote: ""
   };
 
   function getItemStockInfo(groupId, itemId) {
@@ -325,7 +336,8 @@ use App\Core\View;
       `;
     }).join("");
 
-    document.getElementById("greetingInput").value = draft.greetingText;
+    document.getElementById("greetingInput").value = draft.greetingText || "";
+    document.getElementById("floristNoteInput").value = draft.floristNote || "";
     renderSummary(computeSummary());
   }
 
@@ -352,8 +364,15 @@ use App\Core\View;
       diffEl.textContent = `Sisa ${formatRp(diff)}`;
     }
 
-    document.getElementById("summaryDetails").innerHTML = summary.groupSummaries.length
-      ? summary.groupSummaries.map(gs => `<div><strong>${gs.groupName}:</strong> ${gs.text}</div>`).join("")
+    const summaryRows = summary.groupSummaries.map(gs => `<div><strong>${gs.groupName}:</strong> ${gs.text}</div>`);
+    if (draft.greetingText && draft.greetingText.trim()) {
+      summaryRows.push(`<div><strong>Kartu Ucapan:</strong> "${draft.greetingText.trim()}"</div>`);
+    }
+    if (draft.floristNote && draft.floristNote.trim()) {
+      summaryRows.push(`<div><strong>Catatan Florist:</strong> "${draft.floristNote.trim()}"</div>`);
+    }
+    document.getElementById("summaryDetails").innerHTML = summaryRows.length
+      ? summaryRows.join("")
       : `<div class="text-stone-400">Belum ada komponen terpilih</div>`;
 
     const dpCalc = calculateDpForTotal(store.storeSetup, summary.total, "DP");
@@ -414,8 +433,9 @@ use App\Core\View;
     renderAll();
   }
 
-  document.getElementById("greetingInput").addEventListener("input", e => { draft.greetingText = e.target.value; });
-  function resetDraft() { draft = { budget: 150000, selections: {}, greetingText: "" }; renderAll(); }
+  document.getElementById("greetingInput").addEventListener("input", e => { draft.greetingText = e.target.value; renderSummary(computeSummary()); });
+  document.getElementById("floristNoteInput").addEventListener("input", e => { draft.floristNote = e.target.value; renderSummary(computeSummary()); });
+  function resetDraft() { draft = { budget: 150000, selections: {}, greetingText: "", floristNote: "" }; renderAll(); }
 
   document.getElementById("addToCartBtn").addEventListener("click", async () => {
     const summary = computeSummary();
@@ -426,10 +446,13 @@ use App\Core\View;
       if (avail !== null && comp.qty > avail) return showToast(`Stok "${comp.name}" tidak mencukupi (tersisa ${avail}).`);
     }
 
+    const greetingCard = (draft.greetingText || "").trim();
+    const floristNote = (draft.floristNote || "").trim();
     const summaryText = [
       `Budget: ${formatRp(summary.budget)}`,
       ...summary.groupSummaries.map(gs => `${gs.groupName}: ${gs.text}`),
-      `Ucapan: "${draft.greetingText || "-"}"`
+      `Kartu Ucapan: "${greetingCard || "-"}"`,
+      `Catatan: "${floristNote || "-"}"`
     ].join(" | ");
 
     store.cart.push({
@@ -438,7 +461,13 @@ use App\Core\View;
       name: `Custom Buket (${summary.groupSummaries.slice(0, 2).map(x => x.text).join(" - ") || "Racikan"})`,
       qty: 1,
       unitPrice: summary.total,
-      details: { budget: summary.budget, components: summary.selectedComponents, summaryText }
+      details: {
+        budget: summary.budget,
+        components: summary.selectedComponents,
+        greetingCard,
+        floristNote,
+        summaryText
+      }
     });
     await apiPostJson("/api/v1/cart", { cart: store.cart });
     window.location.href = `${BASE_URL}/checkout`;

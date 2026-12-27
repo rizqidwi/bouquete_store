@@ -346,6 +346,8 @@ function syncStockBarangToCatalog(state, stockItem, prodOpts = {}) {
       gradient: "from-rose-100 to-amber-50",
       desc: `Buket pilihan ${cleanName || stockItem.name}.`,
       imageDataUrl: null,
+      images: [],
+      sizes: [],
       isActive: true,
       stockLinkedZero: stockZero
     };
@@ -606,7 +608,7 @@ function renderAdminLayoutShell(activePage, activeSubNode = null) {
   const pendingCount = (state.orders || []).filter(o => o.dpStatus === "Menunggu Verifikasi DP").length;
   const lowStockCount = (state.inventory?.items || []).filter(i => Number(i.stock || 0) <= Number(i.minStock || 0)).length;
 
-  const isMasterActive = activePage === "master" && (activeSubNode === "NODE-PRODUCTS" || activeSubNode === "NODE-CATEGORIES");
+  const isMasterActive = activePage === "master" && (activeSubNode === "NODE-PRODUCTS" || activeSubNode === "NODE-CATEGORIES" || activeSubNode === "NODE-SIZES");
   const isCustomActive = activePage === "master" && !isMasterActive;
   const isAccountingActive = activePage === "accounting";
   const isCrmActive = activePage === "crm";
@@ -673,6 +675,7 @@ function renderAdminLayoutShell(activePage, activeSubNode = null) {
               <div id="sidebar-sub-master" class="${openMenu === "master" ? "" : "hidden"} ml-3 mt-1 space-y-1 border-l-2 border-stone-200 pl-2.5">
                 ${subItem(`${ADMIN_BASE}/master?node=NODE-PRODUCTS`, "Produk Buket Jadi", "master", "NODE-PRODUCTS", `<span class="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600">${state.catalogProducts.length}</span>`)}
                 ${subItem(`${ADMIN_BASE}/master?node=NODE-CATEGORIES`, "Kategori Produk", "master", "NODE-CATEGORIES")}
+                ${subItem(`${ADMIN_BASE}/master?node=NODE-SIZES`, "Kategori Ukuran", "master", "NODE-SIZES")}
               </div>
             </div>
 

@@ -199,9 +199,20 @@ use App\Core\View;
       listEl.innerHTML = `<div class="rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500">Keranjang masih kosong. Silakan pilih buket dari <a href="${BASE_URL}/" class="font-bold text-blush-600 underline">Katalog</a> atau <a href="${BASE_URL}/custom-bouquet" class="font-bold text-blush-600 underline">Custom Buket</a>.</div>`;
     } else {
       listEl.innerHTML = state.cart.map((item, idx) => {
-        const detail = item.mode === "CUSTOM"
-          ? `<div class="mt-1 text-xs text-stone-500">${item.details.summaryText || `Budget: ${formatRp(item.details.budget)}`}</div>`
-          : `<div class="mt-1 text-xs text-stone-500">Kategori: ${item.details.category} • Catatan: "${item.details.note}"</div>`;
+        const d = item.details || {};
+        let detail = "";
+        if (item.mode === "CUSTOM") {
+          detail = `<div class="mt-1 text-xs text-stone-500">${d.summaryText || `Budget: ${formatRp(d.budget)}`}</div>`;
+        } else {
+          const readyParts = [`Kategori: ${d.category || "-"}`];
+          if (d.sizeName) readyParts.push(`Ukuran: <strong>${d.sizeName}</strong>`);
+          const gCard = d.greetingCard ?? d.note ?? "-";
+          const fNote = d.floristNote ?? "-";
+          detail = `
+            <div class="mt-1 text-xs text-stone-500">${readyParts.join(" • ")}</div>
+            <div class="mt-0.5 text-xs text-stone-500">Kartu Ucapan: "${gCard || "-"}" • Catatan: "${fNote || "-"}"</div>
+          `;
+        }
 
         return `
           <div class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-stone-200 p-4">
@@ -391,17 +402,28 @@ use App\Core\View;
     const occLabel = document.getElementById("custOccasionLabel").value.trim();
     const occDate = document.getElementById("custOccasionDate").value;
 
-    const apiItems = state.cart.map(c => ({
-      mode: c.mode,
-      product_code: c.productId || null,
-      name: c.name,
-      qty: c.qty,
-      unit_price: c.unitPrice,
-      details_text: c.mode === "CUSTOM"
-        ? (c.details.summaryText || `Budget: ${formatRp(c.details.budget)}`)
-        : `Kategori: ${c.details.category} | Catatan: "${c.details.note}"`,
-      components: c.details?.components || []
-    }));
+    const apiItems = state.cart.map(c => {
+      const d = c.details || {};
+      let detailsText = "";
+      if (c.mode === "CUSTOM") {
+        detailsText = d.summaryText || `Budget: ${formatRp(d.budget)}`;
+      } else {
+        const parts = [`Kategori: ${d.category || "-"}`];
+        if (d.sizeName) parts.push(`Ukuran: ${d.sizeName}`);
+        parts.push(`Kartu Ucapan: "${(d.greetingCard ?? d.note) || "-"}"`);
+        parts.push(`Catatan: "${d.floristNote || "-"}"`);
+        detailsText = parts.join(" | ");
+      }
+      return {
+        mode: c.mode,
+        product_code: c.productId || null,
+        name: c.name,
+        qty: c.qty,
+        unit_price: c.unitPrice,
+        details_text: detailsText,
+        components: d.components || []
+      };
+    });
 
     const submitBtn = document.getElementById("submitWaBtn");
     const origBtnText = submitBtn.textContent;

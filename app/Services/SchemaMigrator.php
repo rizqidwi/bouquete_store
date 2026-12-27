@@ -24,6 +24,7 @@ final class SchemaMigrator
         $added = [];
 
         self::ensureTelegramTables($pdo, $driver);
+        self::ensureProductSizesTable($pdo, $driver);
 
         $migrations = [
             'admin_users' => [
@@ -77,6 +78,11 @@ final class SchemaMigrator
                 'name'       => "VARCHAR(100) NOT NULL DEFAULT ''",
                 'sort_order' => 'INT NOT NULL DEFAULT 0',
             ],
+            'product_sizes' => [
+                'name'        => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'description' => 'VARCHAR(255) NULL',
+                'sort_order'  => 'INT NOT NULL DEFAULT 0',
+            ],
             'budget_presets' => [
                 'amount' => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
             ],
@@ -87,6 +93,8 @@ final class SchemaMigrator
                 'price'       => 'DECIMAL(12,2) NOT NULL DEFAULT 0.00',
                 'badge'       => 'VARCHAR(60) NULL',
                 'image_path'  => 'MEDIUMTEXT NULL',
+                'images_json' => 'MEDIUMTEXT NULL',
+                'sizes_json'  => 'MEDIUMTEXT NULL',
                 'description' => 'TEXT NULL',
                 'is_active'   => 'TINYINT(1) NOT NULL DEFAULT 1',
                 'created_at'  => $driver === 'sqlite' ? 'TEXT NULL' : 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
@@ -339,6 +347,29 @@ final class SchemaMigrator
                 message TEXT NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 CONSTRAINT fk_tbl_bot FOREIGN KEY (bot_id) REFERENCES telegram_bots(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB'
+        );
+    }
+
+    private static function ensureProductSizesTable(PDO $pdo, string $driver): void
+    {
+        if ($driver === 'sqlite') {
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS product_sizes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE,
+                    description TEXT NULL,
+                    sort_order INTEGER NOT NULL DEFAULT 0
+                )'
+            );
+            return;
+        }
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS product_sizes (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(100) NOT NULL UNIQUE,
+                description VARCHAR(255) NULL,
+                sort_order INT NOT NULL DEFAULT 0
             ) ENGINE=InnoDB'
         );
     }

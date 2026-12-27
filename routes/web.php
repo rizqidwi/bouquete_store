@@ -17,6 +17,7 @@ use App\Controllers\Api\BotsApiController;
 use App\Controllers\Api\CartApiController;
 use App\Controllers\Api\CrmApiController;
 use App\Controllers\Api\OrderApiController;
+use App\Controllers\Api\ProductApiController;
 use App\Controllers\Api\StateSyncApiController;
 use App\Controllers\Api\StockApiController;
 use App\Controllers\Api\SystemApiController;
@@ -106,6 +107,7 @@ return static function (Router $router, ?Request $request = null): void {
             CsrfMiddleware::class,
         ], static function (Router $r): void {
             $r->post('/admin/sync', [StateSyncApiController::class, 'sync']);
+            $r->post('/products/upload-image', [ProductApiController::class, 'uploadImage']);
             $r->get('/orders', [OrderApiController::class, 'index']);
             $r->post('/orders/{code}/verify-dp', [OrderApiController::class, 'verifyDp']);
 

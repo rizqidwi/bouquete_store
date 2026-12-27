@@ -151,30 +151,81 @@ final class StateSyncApiController extends Controller
     {
         $pdo->exec('DELETE FROM products');
         $ins = $pdo->prepare(
-            'INSERT INTO products (code, name, category, price, badge, image_path, description, is_active)
-             VALUES (:code, :name, :cat, :price, :badge, :img, :desc, :active)'
+            'INSERT INTO products (code, name, category, price, badge, image_path, images_json, sizes_json, description, is_active)
+             VALUES (:code, :name, :cat, :price, :badge, :img, :imgs_json, :sizes_json, :desc, :active)'
         );
         $seenCodes = [];
         $basePrefix = AppUrl::baseUrl() . '/';
+        $normalizeImg = static function ($raw) use ($basePrefix): ?string {
+            if (!is_string($raw) || trim($raw) === '') {
+                return null;
+            }
+            $s = trim($raw);
+            if ($basePrefix !== '/' && str_starts_with($s, $basePrefix)) {
+                return substr($s, strlen($basePrefix));
+            }
+            return $s;
+        };
+
         foreach ($products as $p) {
             $code = mb_substr(trim((string)($p['id'] ?? 'PRD-' . uniqid())), 0, 40);
             if ($code === '' || isset($seenCodes[$code])) {
                 continue;
             }
             $seenCodes[$code] = true;
-            $img = $p['imageDataUrl'] ?? null;
-            if (is_string($img) && $basePrefix !== '/' && str_starts_with($img, $basePrefix)) {
-                $img = substr($img, strlen($basePrefix));
+
+            $cleanImages = [];
+            if (!empty($p['images']) && is_array($p['images'])) {
+                foreach ($p['images'] as $im) {
+                    $norm = $normalizeImg($im);
+                    if ($norm !== null) {
+                        $cleanImages[] = $norm;
+                    }
+                }
             }
+            if (empty($cleanImages)) {
+                $single = $normalizeImg($p['imageDataUrl'] ?? null);
+                if ($single !== null) {
+                    $cleanImages[] = $single;
+                }
+            }
+
+            $cleanSizes = [];
+            if (!empty($p['sizes']) && is_array($p['sizes'])) {
+                foreach ($p['sizes'] as $idx => $sz) {
+                    if (!is_array($sz)) {
+                        continue;
+                    }
+                    $szName = mb_substr(trim((string)($sz['name'] ?? '')), 0, 100);
+                    $szPrice = (float)($sz['price'] ?? 0);
+                    if ($szName === '' || $szPrice <= 0) {
+                        continue;
+                    }
+                    $cleanSizes[] = [
+                        'id'    => mb_substr((string)($sz['id'] ?? ('PSZ-' . ($idx + 1))), 0, 40),
+                        'name'  => $szName,
+                        'desc'  => mb_substr(trim((string)($sz['desc'] ?? '')), 0, 150),
+                        'price' => $szPrice,
+                    ];
+                }
+            }
+
+            $price = (float)($p['price'] ?? 0);
+            if (!empty($cleanSizes)) {
+                $price = min(array_map(static fn($s) => (float)$s['price'], $cleanSizes));
+            }
+
             $ins->execute([
-                'code'   => $code,
-                'name'   => mb_substr((string)($p['name'] ?? ''), 0, 150),
-                'cat'    => mb_substr((string)($p['category'] ?? 'Fresh Flower'), 0, 100),
-                'price'  => (float)($p['price'] ?? 0),
-                'badge'  => mb_substr((string)($p['badge'] ?? ''), 0, 60),
-                'img'    => $img,
-                'desc'   => (string)($p['desc'] ?? ''),
-                'active' => !isset($p['isActive']) || $p['isActive'] ? 1 : 0,
+                'code'       => $code,
+                'name'       => mb_substr((string)($p['name'] ?? ''), 0, 150),
+                'cat'        => mb_substr((string)($p['category'] ?? 'Fresh Flower'), 0, 100),
+                'price'      => $price,
+                'badge'      => mb_substr((string)($p['badge'] ?? ''), 0, 60),
+                'img'        => $cleanImages[0] ?? null,
+                'imgs_json'  => !empty($cleanImages) ? json_encode($cleanImages, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+                'sizes_json' => !empty($cleanSizes) ? json_encode($cleanSizes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+                'desc'       => (string)($p['desc'] ?? ''),
+                'active'     => !isset($p['isActive']) || $p['isActive'] ? 1 : 0,
             ]);
         }
     }
@@ -186,6 +237,25 @@ final class StateSyncApiController extends Controller
             $insCat = $pdo->prepare('INSERT INTO product_categories (name, sort_order) VALUES (:name, :sort)');
             foreach ($master['productCategories'] as $i => $cat) {
                 $insCat->execute(['name' => mb_substr((string)$cat, 0, 100), 'sort' => $i + 1]);
+            }
+        }
+
+        if (isset($master['productSizes']) && is_array($master['productSizes'])) {
+            $pdo->exec('DELETE FROM product_sizes');
+            $insSz = $pdo->prepare('INSERT INTO product_sizes (name, description, sort_order) VALUES (:name, :desc, :sort)');
+            $seenSizes = [];
+            foreach ($master['productSizes'] as $i => $sz) {
+                $szName = is_array($sz) ? trim((string)($sz['name'] ?? '')) : trim((string)$sz);
+                $szDesc = is_array($sz) ? trim((string)($sz['desc'] ?? '')) : '';
+                if ($szName === '' || isset($seenSizes[strtolower($szName)])) {
+                    continue;
+                }
+                $seenSizes[strtolower($szName)] = true;
+                $insSz->execute([
+                    'name' => mb_substr($szName, 0, 100),
+                    'desc' => mb_substr($szDesc, 0, 255),
+                    'sort' => $i + 1,
+                ]);
             }
         }
 

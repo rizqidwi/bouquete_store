@@ -13,6 +13,12 @@ INSERT IGNORE INTO dp_tiers (id, min_total, max_total, mode, dp_value, sort_orde
 INSERT IGNORE INTO product_categories (name, sort_order) VALUES
   ('Fresh Flower', 1), ('Snack Bouquet', 2), ('Money Bouquet', 3), ('Artificial', 4);
 
+INSERT IGNORE INTO product_sizes (name, description, sort_order) VALUES
+  ('Mini', '~25 cm (Simpel)', 1),
+  ('Small (S)', '~35 cm', 2),
+  ('Medium (M)', '~45 cm (Populer)', 3),
+  ('Large (L)', '~60 cm (Mewah)', 4);
+
 INSERT IGNORE INTO budget_presets (amount) VALUES
   (75000), (100000), (150000), (250000), (500000);
 
