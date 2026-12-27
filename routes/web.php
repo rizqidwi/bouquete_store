@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use App\Controllers\Admin\AccountingController;
 use App\Controllers\Admin\AuthController;
+use App\Controllers\Admin\BotsController;
 use App\Controllers\Admin\CrmController;
 use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\DpController;
@@ -11,6 +12,7 @@ use App\Controllers\Admin\OrderController;
 use App\Controllers\Admin\SetupController;
 use App\Controllers\Admin\StockController;
 use App\Controllers\Api\BootstrapApiController;
+use App\Controllers\Api\BotsApiController;
 use App\Controllers\Api\CartApiController;
 use App\Controllers\Api\CrmApiController;
 use App\Controllers\Api\OrderApiController;
@@ -92,6 +94,7 @@ return static function (Router $router, ?Request $request = null): void {
             $r->get('/crm', [CrmController::class, 'index']);
             $r->get('/setup', [SetupController::class, 'show']);
             $r->get('/dp', [DpController::class, 'index']);
+            $r->get('/bots', [BotsController::class, 'index']);
         });
 
         $router->group('/api/v1', [
@@ -110,6 +113,14 @@ return static function (Router $router, ?Request $request = null): void {
             $r->get('/customers', [CrmApiController::class, 'customers']);
             $r->get('/vouchers', [CrmApiController::class, 'vouchers']);
             $r->post('/vouchers', [CrmApiController::class, 'storeVoucher']);
+
+            $r->get('/bots', [BotsApiController::class, 'index']);
+            $r->post('/bots', [BotsApiController::class, 'store']);
+            $r->post('/bots/check-all', [BotsApiController::class, 'checkAll']);
+            $r->post('/bots/discover-chats', [BotsApiController::class, 'discoverChats']);
+            $r->post('/bots/{id}/check', [BotsApiController::class, 'checkHealth']);
+            $r->post('/bots/{id}/run', [BotsApiController::class, 'runNow']);
+            $r->post('/bots/{id}/delete', [BotsApiController::class, 'destroy']);
         });
     }
 };

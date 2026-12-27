@@ -21,6 +21,7 @@ Path admin dapat dikonfigurasi di `config/app.php` (`admin_path` atau dipisah ke
 - **CRM & Loyalitas (`/crm`)**: Profil pelanggan berbasis nomor WhatsApp, segmentasi otomatis (VIP, Repeat Buyer, Baru), pengingat momen penting & template follow-up WhatsApp, voucher promo, dan poin loyalitas.
 - **Setup Toko & Tema (`/setup`)**: Profil toko, jam operasional, upload logo toko & logo struk, serta pengaturan warna tema (aksen, latar, dan card).
 - **Konfigurasi DP & QRIS Statis (`/dp`)**: Mode DP `TIERED` (bertingkat berdasarkan range nominal), `PERCENT`, atau `FIXED`, batas nominal wajib lunas, opsi bayar lunas 100%, kode unik, dan upload gambar QRIS statis.
+- **Bot Telegram & Jadwal Otomatis (`/bots`)**: Monitoring status kesehatan bot (`getMe`), tambah/edit bot untuk **Backup Database (`.sql.gz`)** maupun **Rekap Pesanan Belum Selesai**, atur jam kirim harian (`HH:MM WIB`), ambil `chat_id` via `getUpdates`, uji kirim langsung, dan lihat riwayat log eksekusi.
 
 ### 3. Setup Wizard & Keamanan
 - **Installer Web (`/install`)**: Wizard 4 tahap (cek layanan PHP & MySQL, buat & import database `schema.sql`, isi profil toko, dan buat akun owner). Setelah selesai, installer otomatis terkunci melalui `storage/installed.lock`.
@@ -33,7 +34,7 @@ Path admin dapat dikonfigurasi di `config/app.php` (`admin_path` atau dipisah ke
 Deployment Docker dipisahkan menjadi **3 stack independen**:
 1. **Database Server (`docker-compose.db.yml`)** — Menjalankan `mariadb:10.11` (`bouquetstore-db`) dengan named volume persisten `bouquetstore_db_data` dan network `bouquetstore_net`.
 2. **Application Server (`docker-compose.app.yml`)** — Menjalankan `php:8.2-apache` (`bouquetstore-app`) dengan named volume `bouquetstore_app_uploads` & `bouquetstore_app_storage`.
-3. **Database Backup Service (`docker-compose.backup.yml`)** — Menjalankan container cron ringan (`bouquetstore-db-backup`) yang melakukan `mariadb-dump`, mengompres ke `.sql.gz`, dan mengirim file backup otomatis setiap hari ke **Telegram**.
+3. **Database Backup & Order Recap Worker (`docker-compose.backup.yml`)** — Menjalankan container scheduler cron ringan (`bouquetstore-db-backup`) yang memantau status bot dan mengeksekusi jadwal harian **Backup Database (`.sql.gz`)** serta **Rekap Pesanan Belum Selesai** ke **Telegram** sesuai jam yang dikonfigurasi di Panel Admin (`telegram_bots`).
 
 Karena masing-masing berada di file Compose dan container terpisah:
 - Jika container **aplikasi atau backup crash, di-restart, di-rebuild, atau dihentikan**, **container database tetap berjalan tanpa terdampak**.
@@ -146,29 +147,20 @@ server {
 ```
 > HTTPS dibutuhkan agar fitur **Web Bluetooth API** untuk cetak struk thermal dan flag cookie `Secure` berjalan optimal.
 
-### 6. Aktifkan Service Backup Database Otomatis ke Telegram
-Service backup berjalan di container terpisah (`docker-compose.backup.yml`) dan secara default melakukan dump setiap hari pukul **02:00 WIB** (`BACKUP_CRON=0 2 * * *`).
+### 6. Aktifkan Service Backup Database & Rekap Pesanan Otomatis ke Telegram
+Service worker berjalan di container terpisah (`docker-compose.backup.yml`) dan membaca konfigurasi bot serta **jam kirim harian (`HH:MM WIB`)** langsung dari menu **Bot Telegram (`/portal-admin/bots`)** di database.
 
-1. **Dapatkan `TELEGRAM_CHAT_ID`**:
-   - Buka bot Telegram Anda dan kirim pesan `/start` (atau masukkan bot ke grup tujuan lalu kirim pesan di grup tersebut).
-   - Jalankan perintah berikut untuk melihat `chat.id` Anda:
-     ```bash
-     curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getUpdates"
-     ```
-2. **Isi variabel di `.env`** (jangan pernah commit `.env` ke Git):
-   ```env
-   TELEGRAM_BOT_TOKEN=token_bot_dari_botfather
-   TELEGRAM_CHAT_ID=id_chat_atau_grup_anda
-   BACKUP_CRON=0 2 * * *
-   BACKUP_RETENTION_DAYS=7
-   ```
-3. **Jalankan service backup:**
+1. **Jalankan service worker/scheduler:**
    ```bash
    docker compose -f docker-compose.backup.yml up -d --build
    ```
-4. **Tes backup langsung (manual) & cek log:**
+2. **Konfigurasi Bot di Panel Admin (`/portal-admin/bots`):**
+   - Klik **+ Tambah Bot Telegram** dan pilih preset **Bot Backup Database** atau **Bot Rekap Pesanan**.
+   - Masukkan **Token Bot** dari `@BotFather`, lalu kirim pesan `/start` ke bot tersebut di Telegram dan klik **Ambil Chat ID dari Bot**.
+   - Tentukan **Jam Kirim Harian (WIB)** masing-masing bot (misal `02:00` untuk Backup DB dan `08:00` / `20:00` untuk Rekap Pesanan Belum Selesai).
+   - Klik **Simpan & Cek Koneksi**, lalu Anda dapat memantau status aktif (`OK`/`ERROR`), riwayat eksekusi, atau menekan **Kirim Sekarang** untuk uji coba langsung.
+3. **Cek log scheduler:**
    ```bash
-   docker exec bouquetstore-db-backup /usr/local/bin/backup.sh
    docker compose -f docker-compose.backup.yml logs -f db-backup
    ```
 

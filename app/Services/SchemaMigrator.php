@@ -23,6 +23,8 @@ final class SchemaMigrator
         $driver = (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         $added = [];
 
+        self::ensureTelegramTables($pdo, $driver);
+
         $migrations = [
             'admin_users' => [
                 'username'      => "VARCHAR(120) NOT NULL DEFAULT ''",
@@ -205,6 +207,31 @@ final class SchemaMigrator
                 'description'  => 'TEXT NULL',
                 'created_at'   => $driver === 'sqlite' ? 'TEXT NULL' : 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
             ],
+            'telegram_bots' => [
+                'name'             => "VARCHAR(120) NOT NULL DEFAULT ''",
+                'bot_username'     => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'purpose'          => $driver === 'sqlite' ? "TEXT NOT NULL DEFAULT 'ORDER_RECAP'" : "ENUM('DB_BACKUP','ORDER_RECAP') NOT NULL DEFAULT 'ORDER_RECAP'",
+                'bot_token'        => "VARCHAR(255) NOT NULL DEFAULT ''",
+                'chat_id'          => "VARCHAR(80) NOT NULL DEFAULT ''",
+                'send_time'        => "CHAR(5) NOT NULL DEFAULT '08:00'",
+                'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+                'last_status'      => "VARCHAR(30) NOT NULL DEFAULT 'UNKNOWN'",
+                'last_health_at'   => $driver === 'sqlite' ? 'TEXT NULL' : 'DATETIME NULL',
+                'last_health_msg'  => 'VARCHAR(255) NULL',
+                'last_run_at'      => $driver === 'sqlite' ? 'TEXT NULL' : 'DATETIME NULL',
+                'last_run_date'    => $driver === 'sqlite' ? 'TEXT NULL' : 'DATE NULL',
+                'last_run_status'  => 'VARCHAR(30) NULL',
+                'last_run_message' => 'TEXT NULL',
+                'created_at'       => $driver === 'sqlite' ? 'TEXT NULL' : 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+                'updated_at'       => $driver === 'sqlite' ? 'TEXT NULL' : 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+            ],
+            'telegram_bot_logs' => [
+                'bot_id'     => 'INT UNSIGNED NOT NULL DEFAULT 0',
+                'event_type' => "VARCHAR(30) NOT NULL DEFAULT ''",
+                'status'     => "VARCHAR(20) NOT NULL DEFAULT 'OK'",
+                'message'    => 'TEXT NULL',
+                'created_at' => $driver === 'sqlite' ? 'TEXT NULL' : 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+            ],
         ];
 
         foreach ($migrations as $table => $columns) {
@@ -242,6 +269,78 @@ final class SchemaMigrator
         }
 
         return $added;
+    }
+
+    private static function ensureTelegramTables(PDO $pdo, string $driver): void
+    {
+        if ($driver === 'sqlite') {
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS telegram_bots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    bot_username TEXT NOT NULL DEFAULT \'\',
+                    purpose TEXT NOT NULL DEFAULT \'ORDER_RECAP\',
+                    bot_token TEXT NOT NULL DEFAULT \'\',
+                    chat_id TEXT NOT NULL DEFAULT \'\',
+                    send_time TEXT NOT NULL DEFAULT \'08:00\',
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    last_status TEXT NOT NULL DEFAULT \'UNKNOWN\',
+                    last_health_at TEXT NULL,
+                    last_health_msg TEXT NULL,
+                    last_run_at TEXT NULL,
+                    last_run_date TEXT NULL,
+                    last_run_status TEXT NULL,
+                    last_run_message TEXT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+                )'
+            );
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS telegram_bot_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bot_id INTEGER NOT NULL,
+                    event_type TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    message TEXT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (bot_id) REFERENCES telegram_bots(id) ON DELETE CASCADE
+                )'
+            );
+            return;
+        }
+
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS telegram_bots (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(120) NOT NULL,
+                bot_username VARCHAR(100) NOT NULL DEFAULT \'\',
+                purpose ENUM(\'DB_BACKUP\',\'ORDER_RECAP\') NOT NULL DEFAULT \'ORDER_RECAP\',
+                bot_token VARCHAR(255) NOT NULL DEFAULT \'\',
+                chat_id VARCHAR(80) NOT NULL DEFAULT \'\',
+                send_time CHAR(5) NOT NULL DEFAULT \'08:00\',
+                is_active TINYINT(1) NOT NULL DEFAULT 1,
+                last_status VARCHAR(30) NOT NULL DEFAULT \'UNKNOWN\',
+                last_health_at DATETIME NULL,
+                last_health_msg VARCHAR(255) NULL,
+                last_run_at DATETIME NULL,
+                last_run_date DATE NULL,
+                last_run_status VARCHAR(30) NULL,
+                last_run_message TEXT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB'
+        );
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS telegram_bot_logs (
+                id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                bot_id INT UNSIGNED NOT NULL,
+                event_type VARCHAR(30) NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                message TEXT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_tbl_bot FOREIGN KEY (bot_id) REFERENCES telegram_bots(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB'
+        );
     }
 
     private static function tableExists(PDO $pdo, string $driver, string $table): bool

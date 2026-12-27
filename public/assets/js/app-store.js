@@ -725,6 +725,7 @@ function renderAdminLayoutShell(activePage, activeSubNode = null) {
             <div class="space-y-1 pt-1">
               ${item(`${ADMIN_BASE}/setup`, "Setup Toko", "setup")}
               ${item(`${ADMIN_BASE}/dp`, "Konfigurasi DP", "dp")}
+              ${item(`${ADMIN_BASE}/bots`, "Bot Telegram", "bots")}
             </div>
           </div>
 
