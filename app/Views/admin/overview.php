@@ -290,7 +290,8 @@
                 <span class="text-stone-500">Total:</span> <strong>${formatRp(o.totalAmount)}</strong>
                 ${o.remainingAmount > 0 ? `<span class="ml-1.5 text-blush-700">(Sisa ${formatRp(o.remainingAmount)})</span>` : ""}
               </div>
-              <div class="flex gap-1.5">
+              <div class="flex flex-wrap gap-1.5">
+                ${o.proofUrl ? `<button type="button" onclick="openPaymentProofModal('${escapeHtml(o.orderCode)}', 'initOverview')" class="rounded-lg border border-blush-200 bg-blush-50/70 px-2.5 py-1 text-[11px] font-semibold text-blush-700 hover:border-blush-400 hover:bg-blush-100">Lihat Bukti</button>` : ""}
                 ${o.dpStatus.includes("Menunggu") ? `<button onclick="quickVerify('${o.orderCode}')" class="rounded-lg bg-sage-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sage-700">Verifikasi DP</button>` : ""}
                 ${o.dpStatus === "DP Terverifikasi" ? `<button onclick="quickSettle('${o.orderCode}')" class="rounded-lg bg-blush-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blush-700">Tandai Selesai</button>` : ""}
               </div>

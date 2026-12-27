@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Controllers\Api;
 
+use App\Core\AppUrl;
 use App\Core\Controller;
 use App\Core\Request;
 use App\Models\OrderModel;
@@ -144,12 +145,19 @@ final class OrderApiController extends Controller
         \App\Core\Auth::startSession();
         $_SESSION['cart'] = [];
 
+        $proofUrl = null;
+        if ($proofPath !== '' && str_starts_with($proofPath, 'uploads/')) {
+            $baseUrl = AppUrl::baseUrl();
+            $proofUrl = ($baseUrl !== '' ? $baseUrl : '') . '/' . ltrim($proofPath, '/');
+        }
+
         $this->json([
             'ok'            => true,
             'order_code'    => $orderCode,
             'dp'            => $dpCalc,
             'deducted'      => $result['deducted'],
             'earned_points' => $earnedPts,
+            'proof_url'     => $proofUrl,
         ], 201);
     }
 

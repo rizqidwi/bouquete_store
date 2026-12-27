@@ -925,3 +925,141 @@ function renderPaginationControls(tableKey, paging, rerenderFnName, perPageOptio
     </div>
   `;
 }
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function ensurePaymentProofModal() {
+  let modal = document.getElementById("globalPaymentProofModal");
+  if (modal) return modal;
+
+  modal = document.createElement("div");
+  modal.id = "globalPaymentProofModal";
+  modal.className = "no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4 backdrop-blur-sm";
+  modal.innerHTML = `
+    <div class="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-card p-6 shadow-2xl">
+      <div class="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-ink">Bukti Pembayaran Pembeli</h2>
+          <p id="gpmOrderSubtitle" class="text-xs text-stone-500"></p>
+        </div>
+        <button type="button" onclick="closePaymentProofModal()" class="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100">
+          Tutup
+        </button>
+      </div>
+
+      <div id="gpmMetaCard" class="mb-4 grid gap-2 rounded-2xl border border-stone-200 bg-cream/60 p-3.5 text-xs sm:grid-cols-2"></div>
+
+      <div id="gpmImageWrap" class="mb-4 rounded-2xl border border-stone-200 bg-stone-100 p-3 text-center"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <a id="gpmOpenTabLink" href="#" target="_blank" rel="noopener"
+          class="hidden rounded-xl border border-stone-200 bg-card px-3.5 py-2 text-xs font-semibold text-stone-700 hover:border-blush-500 hover:text-blush-700">
+          Buka Gambar Penuh
+        </a>
+        <div class="ml-auto flex flex-wrap gap-2">
+          <button id="gpmVerifyBtn" type="button"
+            class="hidden rounded-xl bg-sage-600 px-4 py-2 text-xs font-bold text-white hover:bg-sage-700">
+            Verifikasi Pembayaran
+          </button>
+          <button type="button" onclick="closePaymentProofModal()"
+            class="rounded-xl border border-stone-200 px-3.5 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50">
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  modal.addEventListener("click", e => {
+    if (e.target === modal) closePaymentProofModal();
+  });
+  document.body.appendChild(modal);
+  return modal;
+}
+
+function closePaymentProofModal() {
+  const modal = document.getElementById("globalPaymentProofModal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+function openPaymentProofModal(orderCode, onVerifiedFnName = "") {
+  const state = loadStore();
+  const ord = (state.orders || []).find(o => o.orderCode === orderCode);
+  if (!ord) {
+    showToast("Data pesanan tidak ditemukan.");
+    return;
+  }
+
+  const modal = ensurePaymentProofModal();
+  const badgeCls = ord.dpStatus === "Lunas" || ord.dpStatus === "DP Terverifikasi"
+    ? "bg-sage-100 text-sage-700"
+    : "bg-amber-100 text-amber-800";
+
+  document.getElementById("gpmOrderSubtitle").textContent = `${ord.orderCode} • ${ord.customerName} (${ord.customerWa})`;
+  document.getElementById("gpmMetaCard").innerHTML = `
+    <div>
+      <div class="text-[11px] text-stone-500">Status Pembayaran</div>
+      <div class="mt-0.5"><span class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${badgeCls}">${escapeHtml(ord.dpStatus)}</span></div>
+      <div class="mt-1.5 text-[11px] text-stone-500">Jadwal: <strong class="text-ink">${escapeHtml(ord.schedule)}</strong></div>
+    </div>
+    <div class="sm:text-right">
+      <div>Total: <strong class="text-ink">${formatRp(ord.totalAmount)}</strong></div>
+      <div>Dibayar (QRIS): <strong class="text-sage-700">${formatRp(ord.dpPaid)}</strong></div>
+      <div>Sisa: <strong class="text-blush-700">${formatRp(ord.remainingAmount)}</strong></div>
+    </div>
+  `;
+
+  const imgWrap = document.getElementById("gpmImageWrap");
+  const openTabLink = document.getElementById("gpmOpenTabLink");
+  if (ord.proofUrl) {
+    const safeUrl = escapeHtml(ord.proofUrl);
+    imgWrap.innerHTML = `
+      <img src="${safeUrl}" alt="Bukti Pembayaran ${escapeHtml(ord.orderCode)}"
+        onclick="this.classList.toggle('max-h-[55vh]'); this.classList.toggle('cursor-zoom-out'); this.classList.toggle('cursor-zoom-in');"
+        onerror="this.replaceWith(Object.assign(document.createElement('div'), { className: 'py-8 text-xs text-rose-600', textContent: 'Gambar bukti pembayaran tidak ditemukan di server.' }))"
+        class="mx-auto max-h-[55vh] w-auto cursor-zoom-in rounded-xl border border-stone-200 bg-white object-contain shadow-sm" />
+      <div class="mt-2 text-[11px] text-stone-500">File: ${escapeHtml(ord.proofLabel || ord.orderCode)} • Klik gambar untuk perbesar</div>
+    `;
+    openTabLink.href = ord.proofUrl;
+    openTabLink.classList.remove("hidden");
+  } else {
+    imgWrap.innerHTML = `
+      <div class="py-8 text-xs text-stone-500">
+        Belum ada file gambar bukti pembayaran tersimpan.<br/>
+        <span class="text-[11px] text-stone-400">Keterangan: ${escapeHtml(ord.proofLabel || "-")}</span>
+      </div>
+    `;
+    openTabLink.classList.add("hidden");
+  }
+
+  const verifyBtn = document.getElementById("gpmVerifyBtn");
+  if (ord.dpStatus.includes("Menunggu")) {
+    verifyBtn.classList.remove("hidden");
+    verifyBtn.onclick = () => {
+      const freshState = loadStore();
+      const targetOrd = (freshState.orders || []).find(o => o.orderCode === orderCode);
+      if (!targetOrd) return;
+      targetOrd.dpStatus = targetOrd.remainingAmount === 0 ? "Lunas" : "DP Terverifikasi";
+      saveStore(freshState);
+      closePaymentProofModal();
+      if (onVerifiedFnName && typeof window[onVerifiedFnName] === "function") {
+        window[onVerifiedFnName]();
+      }
+      showToast(`${orderCode} berhasil diverifikasi!`);
+    };
+  } else {
+    verifyBtn.classList.add("hidden");
+    verifyBtn.onclick = null;
+  }
+
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+}

@@ -22,19 +22,31 @@
     border: none !important;
     box-shadow: none !important;
   }
+  #receiptPrintArea.receipt-pdf-mode,
   #accountingPrintArea,
   #voucherPrintArea {
     width: 100% !important;
+    max-width: none !important;
   }
+  #receiptModal,
+  #receiptModalInner,
   #voucherPrintModal,
   #voucherPrintModalInner {
     position: static !important;
     overflow: visible !important;
     max-height: none !important;
+    max-width: none !important;
+    width: 100% !important;
     background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     padding: 0 !important;
     margin: 0 !important;
     box-shadow: none !important;
+  }
+  #receiptPreviewStage {
+    background: transparent !important;
+    padding: 0 !important;
   }
   .voucher-print-card {
     break-inside: avoid !important;

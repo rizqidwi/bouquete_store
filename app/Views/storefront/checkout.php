@@ -111,6 +111,18 @@ use App\Core\View;
           <span id="orderCodeBadge" class="rounded-full bg-card px-3 py-0.5 text-xs font-extrabold text-emerald-800"></span>
         </div>
         <p class="mb-3 text-xs text-emerald-800">Anda sedang dialihkan ke WhatsApp toko. Jika tidak otomatis terbuka, klik tombol di bawah:</p>
+        <div id="waProofPreviewWrap" class="mb-3 hidden items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-card p-2.5">
+          <div class="flex items-center gap-2.5">
+            <img id="waProofThumb" src="" alt="Bukti Pembayaran" class="h-12 w-12 rounded-lg border border-stone-200 object-cover" />
+            <div>
+              <div class="text-[11px] font-bold text-emerald-900">Bukti Pembayaran Terkirim</div>
+              <div id="waProofName" class="text-[10px] text-stone-500"></div>
+            </div>
+          </div>
+          <a id="waProofLink" href="#" target="_blank" rel="noopener" class="rounded-lg border border-emerald-300 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50">
+            Lihat Bukti
+          </a>
+        </div>
         <pre id="waPreviewBox" class="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-xl border border-emerald-200 bg-card p-3 font-mono text-[11px] text-ink"></pre>
         <div class="mt-3 flex gap-2">
           <a id="waOpenLink" href="#" target="_blank" rel="noopener" class="flex-1 rounded-xl bg-sage-600 px-4 py-2.5 text-center text-xs font-bold text-white hover:bg-sage-700">
@@ -462,6 +474,12 @@ use App\Core\View;
     const { discount, grandTotal } = getDiscountedTotals(state);
     const dpCalc = res.data.dp;
     const orderCode = res.data.order_code;
+    const proofUrlRel = res.data.proof_url || "";
+    const proofFullUrl = proofUrlRel
+      ? (proofUrlRel.startsWith("http")
+        ? proofUrlRel
+        : `${window.location.origin}${proofUrlRel.startsWith("/") ? "" : "/"}${proofUrlRel}`)
+      : "";
 
     const waMsg = [
       `Halo *${state.storeSetup.storeName}*, saya konfirmasi pesanan baru:`,
@@ -478,6 +496,7 @@ use App\Core\View;
       discount > 0 ? `*Voucher (${appliedVoucher.code}):* -${formatRp(discount)}` : null,
       `*Total Belanja:* ${formatRp(grandTotal)}`,
       `*Pembayaran (${dpCalc.label}):* ${formatRp(dpCalc.pay_now)} (QRIS Statis - Bukti: ${proofFileName})`,
+      proofFullUrl ? `*Link Bukti Pembayaran:* ${proofFullUrl}` : null,
       `*Sisa Pelunasan:* ${formatRp(dpCalc.remaining)}`,
       ``,
       `Mohon dicek & diproses ya kak. Terima kasih!`
@@ -496,6 +515,23 @@ use App\Core\View;
     document.getElementById("orderCodeBadge").textContent = orderCode;
     document.getElementById("waPreviewBox").textContent = waMsg;
     document.getElementById("waOpenLink").href = waUrl;
+
+    const waProofWrap = document.getElementById("waProofPreviewWrap");
+    const proofDisplaySrc = proofUrlRel || proofImageData;
+    if (waProofWrap && proofDisplaySrc) {
+      document.getElementById("waProofThumb").src = proofDisplaySrc;
+      document.getElementById("waProofName").textContent = proofFileName || orderCode;
+      const waProofLink = document.getElementById("waProofLink");
+      if (proofUrlRel) {
+        waProofLink.href = proofUrlRel;
+        waProofLink.classList.remove("hidden");
+      } else {
+        waProofLink.classList.add("hidden");
+      }
+      waProofWrap.classList.remove("hidden");
+      waProofWrap.classList.add("flex");
+    }
+
     document.getElementById("waSuccessCard").classList.remove("hidden");
 
     proofFileName = "";
