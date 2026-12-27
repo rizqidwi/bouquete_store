@@ -43,6 +43,7 @@ final class TelegramBotModel extends Model
                 return 0;
             }
             $finalToken = $token !== '' ? $token : (string)$existing['bot_token'];
+            $timeChanged = ((string)($existing['send_time'] ?? '') !== $sendTime);
             $this->execute(
                 'UPDATE telegram_bots SET
                     name = :name,
@@ -51,8 +52,9 @@ final class TelegramBotModel extends Model
                     bot_token = :token,
                     chat_id = :chat_id,
                     send_time = :send_time,
-                    is_active = :active
-                 WHERE id = :id',
+                    is_active = :active'
+                . ($timeChanged ? ', last_run_date = NULL' : '') .
+                ' WHERE id = :id',
                 [
                     'name'      => $name,
                     'username'  => $username,

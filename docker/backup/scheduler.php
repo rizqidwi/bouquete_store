@@ -71,10 +71,17 @@ function runSchedulerTick(string $rootDir, string $backupDir): void
                 TelegramBotService::checkBotHealth($pdo, $bot);
             }
 
-            // Trigger daily scheduled send at exact HH:MM WIB (once per day)
+            // Trigger daily scheduled send within a 15-minute window after send_time (once per day)
             $sendTime = (string)($bot['send_time'] ?? '');
             $lastRunDate = (string)($bot['last_run_date'] ?? '');
-            if ($sendTime === $nowHm && $lastRunDate !== $today) {
+            $isDueNow = false;
+            if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $sendTime, $tm)) {
+                $sendMins = ((int)$tm[1] * 60) + (int)$tm[2];
+                $nowMins = ((int)date('H') * 60) + (int)date('i');
+                $diffMins = $nowMins - $sendMins;
+                $isDueNow = ($diffMins >= 0 && $diffMins <= 15);
+            }
+            if ($isDueNow && $lastRunDate !== $today) {
                 if (($bot['purpose'] ?? '') === 'DB_BACKUP') {
                     $retDays = max(1, (int)(getenv('BACKUP_RETENTION_DAYS') ?: 7));
                     $res = TelegramBotService::sendDatabaseBackup($pdo, $bot, $dbConfig, $backupDir, $retDays, true);
