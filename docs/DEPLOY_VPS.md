@@ -10,8 +10,8 @@ Dokumen ini berisi panduan langkah demi langkah untuk men-deploy **BouquetStore*
 Internet (HTTPS :443)
    │
    ▼
-[ Nginx / Caddy Reverse Proxy ]  <── SSL Let's Encrypt
-   │  (proxy_pass http://127.0.0.1:8080)
+[ Nginx / Caddy Reverse Proxy ]  <── SSL Let's Encrypt (80/443 via domain)
+   │  (proxy_pass http://127.0.0.1:18080)
    ▼
 [ Stack 2: bouquetstore-app ]    (PHP 8.2 + Apache, terpisah)
    │
@@ -38,14 +38,19 @@ sudo apt update && sudo apt upgrade -y
 sudo apt install -y git curl ufw
 ```
 
-Buka hanya port yang dibutuhkan publik (**SSH `22`**, **HTTP `80`**, **HTTPS `443`**). Jangan buka port `3306` atau `8080` ke publik:
+Buka hanya port yang dibutuhkan publik (**SSH**, **HTTP `80`**, **HTTPS `443`**). Jika VPS Anda memakai port SSH custom / port forwarding dari panel VPS (misal `22022`), izinkan port SSH tersebut sebelum mengaktifkan UFW. Jangan buka port `3306` atau port internal aplikasi (`18080`) ke publik:
 ```bash
 sudo ufw allow OpenSSH
+# Jika SSH memakai port forwarding custom, sesuaikan: sudo ufw allow <PORT_SSH>/tcp
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 sudo ufw enable
 sudo ufw status
 ```
+
+> **Catatan VPS dengan pembatasan port / NAT (`80/443 via domain` & `80/443 via IP` diblokir):**
+> - Aplikasi & Portainer di-bind ke `127.0.0.1` menggunakan port internal custom (`18080` dan `9443` atau port custom lain) lalu diakses melalui **domain (`80/443`)** lewat Nginx/Caddy.
+> - Port `8080` tidak dipakai secara default dan bisa diubah bebas lewat variabel `APP_PORT` di `.env`.
 
 ---
 
@@ -86,10 +91,11 @@ Portainer memudahkan Anda memantau status container (`bouquetstore-db`, `bouquet
 3. **Cara Akses Portainer dengan Aman:**
    - **Cara 1 (Tanpa subdomain — lewat SSH Tunnel dari laptop Anda):**
      ```bash
-     ssh -L 9443:127.0.0.1:9443 root@IP_VPS_ANDA
+     # Ganti -p 22 dengan port SSH forwarding VPS Anda jika tidak memakai port 22
+     ssh -p <PORT_SSH_VPS> -L 9443:127.0.0.1:9443 root@IP_VPS_ANDA
      ```
      Lalu buka di browser laptop: `https://localhost:9443` *(terima peringatan sertifikat self-signed)*.
-   - **Cara 2 (Lewat Subdomain HTTPS `portainer.tokobuket.com`):** Lihat **Langkah D** pada bagian Setting Domain di bawah.
+   - **Cara 2 (Lewat Subdomain HTTPS `portainer.tokobuket.com` di port `443`):** Lihat **Langkah D** pada bagian Setting Domain di bawah *(direkomendasikan jika port tambahan dibatasi firewall/NAT)*.
 4. Pada kunjungan pertama, segera buat **Username & Password Admin Portainer** (jika terlambat dan Portainer terkunci timeout keamanan, cukup jalankan `docker restart portainer` lalu buka ulang).
 
 ---
@@ -111,10 +117,11 @@ nano .env
 
 Sesuaikan isinya (gunakan password yang kuat):
 ```env
-# Application
+# Application (port custom internal, default 18080 — bukan 8080)
 APP_ENV=production
 APP_DEBUG=0
-APP_PORT=8080
+APP_BIND_IP=127.0.0.1
+APP_PORT=18080
 
 # Database Server (menggunakan nama container stack DB)
 DB_HOST=bouquetstore-db
@@ -154,7 +161,7 @@ APP_GIT_COMMIT=$(git rev-parse --short HEAD) docker compose -f docker-compose.ap
 Cek status container aplikasi:
 ```bash
 docker compose -f docker-compose.app.yml ps
-curl -I http://127.0.0.1:8080/install
+curl -I http://127.0.0.1:18080/install
 ```
 
 ### C. Build & Jalankan Worker Backup & Rekap Telegram (Stack 3)
@@ -203,7 +210,7 @@ Di panel DNS domain Anda (Cloudflare, Niagahoster, Namecheap, dll.), buat record
        client_max_body_size 2M;
 
        location / {
-           proxy_pass http://127.0.0.1:8080;
+           proxy_pass http://127.0.0.1:18080;
            proxy_http_version 1.1;
            proxy_set_header Host $host;
            proxy_set_header X-Real-IP $remote_addr;
@@ -239,7 +246,7 @@ Isi dengan:
 ```caddyfile
 tokobuket.com, www.tokobuket.com {
     encode gzip
-    reverse_proxy 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:18080
 }
 ```
 Reload Caddy:
@@ -262,7 +269,7 @@ Secara bawaan, panel admin dapat diakses di `https://tokobuket.com/portal-admin`
        client_max_body_size 2M;
 
        location / {
-           proxy_pass http://127.0.0.1:8080;
+           proxy_pass http://127.0.0.1:18080;
            proxy_http_version 1.1;
            proxy_set_header Host $host;
            proxy_set_header X-Real-IP $remote_addr;
@@ -421,7 +428,7 @@ docker compose -f docker-compose.backup.yml logs -f db-backup
 
 ## 9. Troubleshooting Cepat
 
-- **`502 Bad Gateway` di Nginx:** Pastikan container aplikasi berjalan (`docker compose -f docker-compose.app.yml ps`) dan port `8080` aktif di `127.0.0.1:8080`.
+- **`502 Bad Gateway` di Nginx:** Pastikan container aplikasi berjalan (`docker compose -f docker-compose.app.yml ps`) dan port custom (default `18080`) aktif di `127.0.0.1:18080`.
 - **Database tidak terhubung saat `/install`:** Pastikan `bouquetstore-db` berstatus `healthy`, `DB_HOST=bouquetstore-db` di `.env`, dan kedua container berada pada network `bouquetstore_net` (`docker network inspect bouquetstore_net`).
 - **Printer Bluetooth tidak terdeteksi di browser:** Web Bluetooth API wajib menggunakan **HTTPS** (pastikan Certbot/SSL sudah aktif dan akses memakai `https://`).
 - **Upload gambar QRIS/produk/bukti gagal `413`:** Pastikan `client_max_body_size 2M;` sudah terpasang di Nginx (`PayloadGuardMiddleware` aplikasi membatasi request hingga 1 MB).

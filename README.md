@@ -117,19 +117,19 @@ docker compose -f docker-compose.db.yml ps
 ```bash
 docker compose -f docker-compose.app.yml up -d --build
 ```
-Aplikasi akan berjalan di port `APP_PORT` (default `8080`, bisa diakses di `http://IP_VPS:8080` atau diarahkan melalui Reverse Proxy Nginx/Caddy).
+Aplikasi akan berjalan di port custom `APP_PORT` (default `18080` pada `127.0.0.1`) untuk diarahkan melalui Reverse Proxy Nginx/Caddy ke domain (`80/443`). Jika memakai port forwarding langsung dari panel VPS, set `APP_BIND_IP=0.0.0.0` dan `APP_PORT=<port_vps>` di `.env`.
 
 > **Catatan jika DB berada di VPS berbeda:** Buat network Docker terlebih dahulu di VPS aplikasi (`docker network create bouquetstore_net`), isi `DB_HOST` di `.env` dengan IP/hostname VPS database, lalu jalankan langkah 3 saja.
 
 ### 4. Jalankan Setup Wizard (`/install`)
-1. Buka `https://domainanda.com/install` (atau `http://IP_VPS:8080/install`).
+1. Buka `https://domainanda.com/install` melalui domain Anda (setelah Nginx/Caddy aktif).
 2. **Tahap 1**: Host (`bouquetstore-db`), Port (`3306`), User, dan Password sudah terisi otomatis dari `.env`. Klik **Lanjut ke Tahap 2**.
 3. **Tahap 2**: Klik **Buat Database & Import Sekarang** (centang opsi template master awal bila ingin langsung mengisi kategori, preset budget, dan grup opsi custom default).
 4. **Tahap 3**: Lengkapi nama toko, nomor WhatsApp penerima order, jam operasional, nama merchant QRIS, dan warna tema awal.
 5. **Tahap 4**: Buat akun admin/owner. Setelah selesai, `storage/installed.lock` dibuat di volume persisten dan halaman `/install` otomatis terkunci.
 
 ### 5. Reverse Proxy & HTTPS (Disarankan di VPS)
-Arahkan domain HTTPS Anda (misal dengan Nginx atau Caddy) ke `http://127.0.0.1:8080` dengan meneruskan header `Host` dan `X-Forwarded-Proto`:
+Arahkan domain HTTPS Anda (misal dengan Nginx atau Caddy) ke `http://127.0.0.1:18080` (sesuai `APP_PORT` di `.env`) dengan meneruskan header `Host` dan `X-Forwarded-Proto`:
 ```nginx
 server {
     listen 443 ssl http2;
@@ -141,7 +141,7 @@ server {
     client_max_body_size 2M;
 
     location / {
-        proxy_pass http://127.0.0.1:8080;
+        proxy_pass http://127.0.0.1:18080;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
