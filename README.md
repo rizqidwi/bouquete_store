@@ -91,6 +91,8 @@ BouquetStore/
 
 ## Panduan Deploy di VPS dengan Docker
 
+> Lihat panduan lengkap step-by-step (persiapan VPS, firewall UFW, Docker, setting DNS domain, Nginx/Caddy + SSL HTTPS, pemisahan subdomain admin, hingga troubleshooting) di **[docs/DEPLOY_VPS.md](docs/DEPLOY_VPS.md)**.
+
 ### Prasyarat
 - Docker Engine & Docker Compose plugin (`docker compose version`) terpasang di VPS.
 
