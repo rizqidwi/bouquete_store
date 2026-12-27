@@ -29,22 +29,22 @@ final class StateSyncApiController extends Controller
             if (!empty($state['storeSetup']) && is_array($state['storeSetup'])) {
                 self::syncStoreSetup($pdo, $state['storeSetup'], $state['accounting'] ?? null, $state['crm'] ?? null);
             }
-            if (!empty($state['catalogProducts']) && is_array($state['catalogProducts'])) {
+            if (array_key_exists('catalogProducts', $state) && is_array($state['catalogProducts'])) {
                 self::syncProducts($pdo, $state['catalogProducts']);
             }
-            if (!empty($state['master']) && is_array($state['master'])) {
+            if (array_key_exists('master', $state) && is_array($state['master'])) {
                 self::syncMaster($pdo, $state['master']);
             }
-            if (!empty($state['inventory']) && is_array($state['inventory'])) {
+            if (array_key_exists('inventory', $state) && is_array($state['inventory'])) {
                 self::syncInventory($pdo, $state['inventory']);
             }
-            if (!empty($state['orders']) && is_array($state['orders'])) {
+            if (array_key_exists('orders', $state) && is_array($state['orders'])) {
                 self::syncOrders($pdo, $state['orders']);
             }
-            if (!empty($state['accounting']) && is_array($state['accounting'])) {
+            if (array_key_exists('accounting', $state) && is_array($state['accounting'])) {
                 self::syncAccounting($pdo, $state['accounting']);
             }
-            if (!empty($state['crm']) && is_array($state['crm'])) {
+            if (array_key_exists('crm', $state) && is_array($state['crm'])) {
                 self::syncCrm($pdo, $state['crm']);
             }
 

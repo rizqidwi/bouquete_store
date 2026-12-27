@@ -31,6 +31,7 @@ services:
     volumes:
       - bouquetstore_app_uploads:/var/www/html/public/uploads
       - bouquetstore_app_storage:/var/www/html/storage
+      - ./.git:/var/www/html/.git:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1/ || exit 1"]
       interval: 15s

@@ -74,12 +74,27 @@ final class SystemControlService
         if (is_file($headFile)) {
             $headContent = trim((string)@file_get_contents($headFile));
             if (str_starts_with($headContent, 'ref: ')) {
-                $refRel = substr($headContent, 5);
+                $refRel = trim(substr($headContent, 5));
                 $parts = explode('/', $refRel);
                 $branch = end($parts) ?: '';
                 $refPath = $rootDir . '/.git/' . $refRel;
                 if (is_file($refPath)) {
                     $commit = trim((string)@file_get_contents($refPath));
+                } else {
+                    // Support packed refs (common after fresh git clone / git gc)
+                    $packedPath = $rootDir . '/.git/packed-refs';
+                    if (is_file($packedPath)) {
+                        foreach (@file($packedPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+                            if (str_starts_with($line, '#') || str_starts_with($line, '^')) {
+                                continue;
+                            }
+                            $cols = preg_split('/\s+/', trim($line));
+                            if (count($cols) >= 2 && $cols[1] === $refRel) {
+                                $commit = $cols[0];
+                                break;
+                            }
+                        }
+                    }
                 }
             } elseif (preg_match('/^[0-9a-f]{7,40}$/i', $headContent)) {
                 $commit = $headContent;
@@ -287,27 +302,64 @@ final class SystemControlService
         $commitMsg = trim(strtok((string)($data['commit']['message'] ?? ''), "\n") ?: '');
         $commitDate = (string)($data['commit']['committer']['date'] ?? '');
         $localFull = $git['commit_full'];
+        $localVersion = (string)($versionCfg['version'] ?? '1.0.0');
 
-        $upToDate = $localFull !== '' && str_starts_with($remoteSha, $localFull);
+        // Also fetch remote config/version.php to compare semantic version string
+        $remoteVersion = self::fetchRemoteAppVersion($repo, $branch, $localVersion);
+        $versionOutdated = $remoteVersion !== '' && version_compare($remoteVersion, $localVersion, '>');
+        $commitMatches = $localFull !== '' && str_starts_with($remoteSha, $localFull);
+        $upToDate = !$versionOutdated && $commitMatches;
+
+        if ($localFull === '') {
+            $summaryMsg = $versionOutdated
+                ? "Tersedia versi baru v{$remoteVersion} di GitHub (saat ini: v{$localVersion}, commit {$remoteShort})."
+                : "Versi lokal v{$localVersion} • Commit terbaru di GitHub ({$branch}): {$remoteShort} — {$commitMsg}";
+        } elseif ($upToDate) {
+            $summaryMsg = "Aplikasi sudah menggunakan versi terbaru (v{$localVersion} • #{$remoteShort}).";
+        } else {
+            $summaryMsg = $versionOutdated
+                ? "Tersedia versi baru v{$remoteVersion} (#{$remoteShort}) di GitHub (saat ini: v{$localVersion} • #{$git['commit_short']})."
+                : "Tersedia commit pembaruan #{$remoteShort} di GitHub (saat ini: #{$git['commit_short']}).";
+        }
 
         return [
-            'ok'            => true,
-            'repo'          => $repo,
-            'branch'        => $branch,
-            'local_commit'  => $git['commit_short'] ?: 'Tidak terdeteksi',
-            'remote_commit' => $remoteShort,
-            'remote_sha'    => $remoteSha,
-            'commit_msg'    => $commitMsg,
-            'commit_date'   => $commitDate,
-            'html_url'      => (string)($data['html_url'] ?? ''),
-            'up_to_date'    => $upToDate,
-            'has_local_sha' => $localFull !== '',
-            'message'       => $localFull === ''
-                ? "Commit terbaru di GitHub ({$branch}): {$remoteShort} — {$commitMsg}"
-                : ($upToDate
-                    ? "Aplikasi sudah menggunakan versi terbaru ({$remoteShort})."
-                    : "Tersedia pembaruan di GitHub: {$remoteShort} (saat ini: {$git['commit_short']})."),
+            'ok'               => true,
+            'repo'             => $repo,
+            'branch'           => $branch,
+            'local_version'    => $localVersion,
+            'remote_version'   => $remoteVersion ?: $localVersion,
+            'version_outdated' => $versionOutdated,
+            'local_commit'     => $git['commit_short'] ?: 'Tidak terdeteksi',
+            'remote_commit'    => $remoteShort,
+            'remote_sha'       => $remoteSha,
+            'commit_msg'       => $commitMsg,
+            'commit_date'      => $commitDate,
+            'html_url'         => (string)($data['html_url'] ?? ''),
+            'up_to_date'       => $upToDate,
+            'has_local_sha'    => $localFull !== '',
+            'message'          => $summaryMsg,
         ];
+    }
+
+    private static function fetchRemoteAppVersion(string $repo, string $branch, string $uaVersion): string
+    {
+        $rawUrl = 'https://raw.githubusercontent.com/' . $repo . '/' . rawurlencode($branch) . '/config/version.php';
+        $ch = curl_init($rawUrl);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT        => 8,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_HTTPHEADER     => ['User-Agent: BouquetStore-App/' . $uaVersion],
+        ]);
+        $raw = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode === 200 && is_string($raw) && preg_match("/'version'\s*=>\s*'([^']+)'/", $raw, $m)) {
+            return trim($m[1]);
+        }
+        return '';
     }
 
     public static function clearRuntimeCaches(): array

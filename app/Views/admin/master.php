@@ -565,13 +565,15 @@
       const p = state.catalogProducts.find(x => x.id === id);
       if (p) { p.isActive = p.isActive === false; saveStore(state); renderPage(); }
     }
-    function deleteProduct(id) {
+    async function deleteProduct(id) {
       const state = loadStore();
       state.catalogProducts = state.catalogProducts.filter(x => x.id !== id);
       unlinkOrDeleteProductStock(state, id);
-      saveStore(state);
+      const res = await saveStore(state);
       renderPage();
-      showToast("Produk & stok terkait dihapus.");
+      if (res && res.ok) {
+        showToast("Produk & stok terkait dihapus.");
+      }
     }
 
     function setPvMainImage(src, category, name) {

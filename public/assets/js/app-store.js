@@ -37,16 +37,21 @@ async function apiPostJson(routePath, payload) {
 function saveStore(state) {
   window.__INITIAL_STATE__ = state;
   if (window.__IS_ADMIN__) {
-    apiPostJson("/api/v1/admin/sync", { state })
+    return apiPostJson("/api/v1/admin/sync", { state })
       .then(res => {
         if (!res.ok) {
           showToast(res.data?.message || "Gagal menyimpan ke database!");
+        } else if (res.data?.state) {
+          window.__INITIAL_STATE__ = res.data.state;
         }
+        return res;
       })
-      .catch(() => showToast("Koneksi server gagal saat menyimpan."));
-  } else {
-    apiPostJson("/api/v1/cart", { cart: state.cart || [] }).catch(() => {});
+      .catch(() => {
+        showToast("Koneksi server gagal saat menyimpan.");
+        return { ok: false };
+      });
   }
+  return apiPostJson("/api/v1/cart", { cart: state.cart || [] }).catch(() => ({ ok: false }));
 }
 
 function getTodayLocalIso() {

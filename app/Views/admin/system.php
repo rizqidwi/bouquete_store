@@ -264,7 +264,8 @@
       box.innerHTML = `
         <div class="font-bold">${escHtml(u.message)}</div>
         <div class="mt-1.5 space-y-1 text-[11px]">
-          <div>Commit Terbaru (${escHtml(u.branch)}): <code class="font-mono font-bold">${escHtml(u.remote_commit)}</code> — ${escHtml(u.commit_msg)}</div>
+          <div>Versi Lokal: <strong>v${escHtml(u.local_version || "-")}</strong> (<code class="font-mono">${escHtml(u.local_commit)}</code>) • Versi GitHub: <strong>v${escHtml(u.remote_version || "-")}</strong> (<code class="font-mono font-bold">${escHtml(u.remote_commit)}</code>)</div>
+          <div>Pesan Commit (${escHtml(u.branch)}): ${escHtml(u.commit_msg)}</div>
           <div>Tanggal Commit: ${escHtml(u.commit_date || "-")}</div>
           ${!u.up_to_date ? `<div class="mt-2 rounded-lg bg-white/80 p-2 font-mono text-[10px] text-ink">Update di VPS: git pull origin ${escHtml(u.branch)} && docker compose -f docker-compose.app.yml up -d --build</div>` : ""}
         </div>
