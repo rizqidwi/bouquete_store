@@ -504,7 +504,7 @@
       }
       upcomingOccasions.sort((a, b) => a.diff - b.diff);
 
-      const needSettlement = (state.orders || []).filter(o => o.remainingAmount > 0);
+      const needSettlement = (state.orders || []).filter(o => o.dpStatus !== "Dibatalkan" && o.remainingAmount > 0);
 
       area.innerHTML = `
         <div class="grid items-start gap-6 xl:grid-cols-12">

@@ -40,6 +40,7 @@
             <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span> Menunggu Verifikasi DP</span>
             <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-blush-600"></span> DP Terverifikasi (Produksi)</span>
             <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-sage-600"></span> Lunas / Selesai</span>
+            <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-rose-500"></span> Dibatalkan</span>
           </div>
 
           <p class="mb-2 text-[11px] text-stone-400 sm:hidden">← Geser kalender ke samping jika layar sempit →</p>
@@ -127,7 +128,8 @@
     }
 
     function renderKpis(state) {
-      const orders = state.orders;
+      const orders = (state.orders || []).filter(o => o.dpStatus !== "Dibatalkan");
+      const cancelledOrders = (state.orders || []).length - orders.length;
       const totalOrders = orders.length;
       const customOrders = orders.filter(o => o.items.some(i => i.mode === "CUSTOM")).length;
       const readyOrders = orders.filter(o => o.items.some(i => i.mode === "READY")).length;
@@ -143,9 +145,9 @@
 
       document.getElementById("kpiGrid").innerHTML = `
         <div class="rounded-2xl border border-stone-200 bg-card p-5 shadow-sm">
-          <div class="text-xs font-semibold text-stone-500">Pesanan Masuk</div>
+          <div class="text-xs font-semibold text-stone-500">Pesanan Aktif</div>
           <div class="mt-1 text-3xl font-extrabold text-ink">${totalOrders}</div>
-          <div class="mt-2 text-xs text-stone-500">${customOrders} Custom • ${readyOrders} Produk Jadi</div>
+          <div class="mt-2 text-xs text-stone-500">${customOrders} Custom • ${readyOrders} Produk Jadi${cancelledOrders > 0 ? ` • ${cancelledOrders} Batal` : ""}</div>
         </div>
 
         <div class="rounded-2xl border border-sage-200 bg-sage-50 p-5 shadow-sm">
@@ -203,11 +205,13 @@
         const isToday = dateKey === _todayIso;
 
         const pillsHtml = dayEvents.slice(0, 3).map(ev => {
-          const pillCls = ev.dpStatus === "Lunas"
-            ? "bg-sage-100 text-sage-700 border-sage-200"
-            : ev.dpStatus === "DP Terverifikasi"
-              ? "bg-blush-100 text-blush-700 border-blush-200"
-              : "bg-amber-100 text-amber-800 border-amber-200";
+          const pillCls = ev.dpStatus === "Dibatalkan"
+            ? "bg-rose-100 text-rose-700 border-rose-200 line-through"
+            : ev.dpStatus === "Lunas"
+              ? "bg-sage-100 text-sage-700 border-sage-200"
+              : ev.dpStatus === "DP Terverifikasi"
+                ? "bg-blush-100 text-blush-700 border-blush-200"
+                : "bg-amber-100 text-amber-800 border-amber-200";
           return `
             <div onclick="event.stopPropagation(); selectDate('${dateKey}')"
               class="truncate rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${pillCls}"
@@ -256,11 +260,8 @@
       }
 
       listEl.innerHTML = dayOrders.map(o => {
-        const badgeCls = o.dpStatus === "Lunas"
-          ? "bg-sage-100 text-sage-700"
-          : o.dpStatus === "DP Terverifikasi"
-            ? "bg-blush-100 text-blush-700"
-            : "bg-amber-100 text-amber-800";
+        const isCancelled = o.dpStatus === "Dibatalkan";
+        const badgeCls = getOrderStatusBadgeClass(o.dpStatus);
 
         return `
           <div class="rounded-xl border border-stone-200 p-3.5 text-xs">
@@ -292,8 +293,9 @@
               </div>
               <div class="flex flex-wrap gap-1.5">
                 ${o.proofUrl ? `<button type="button" onclick="openPaymentProofModal('${escapeHtml(o.orderCode)}', 'initOverview')" class="rounded-lg border border-blush-200 bg-blush-50/70 px-2.5 py-1 text-[11px] font-semibold text-blush-700 hover:border-blush-400 hover:bg-blush-100">Lihat Bukti</button>` : ""}
-                ${o.dpStatus.includes("Menunggu") ? `<button onclick="quickVerify('${o.orderCode}')" class="rounded-lg bg-sage-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sage-700">Verifikasi DP</button>` : ""}
-                ${o.dpStatus === "DP Terverifikasi" ? `<button onclick="quickSettle('${o.orderCode}')" class="rounded-lg bg-blush-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blush-700">Tandai Selesai</button>` : ""}
+                ${!isCancelled && o.dpStatus.includes("Menunggu") ? `<button onclick="quickVerify('${o.orderCode}')" class="rounded-lg bg-sage-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sage-700">Verifikasi DP</button>` : ""}
+                ${!isCancelled && o.dpStatus === "DP Terverifikasi" ? `<button onclick="quickSettle('${o.orderCode}')" class="rounded-lg bg-blush-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blush-700">Tandai Selesai</button>` : ""}
+                ${!isCancelled ? `<button type="button" onclick="cancelOrderAction('${escapeHtml(o.orderCode)}', 'initOverview')" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">Batalkan</button>` : ""}
               </div>
             </div>
           </div>
@@ -304,6 +306,7 @@
     function renderSalesBreakdown(state) {
       let customCount = 0, customSum = 0, readyCount = 0, readySum = 0;
       for (const ord of state.orders) {
+        if (ord.dpStatus === "Dibatalkan") continue;
         for (const it of ord.items) {
           if (it.mode === "CUSTOM") { customCount++; customSum += it.subtotal; }
           else { readyCount++; readySum += it.subtotal; }

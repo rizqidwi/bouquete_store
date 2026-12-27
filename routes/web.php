@@ -110,6 +110,7 @@ return static function (Router $router, ?Request $request = null): void {
             $r->post('/products/upload-image', [ProductApiController::class, 'uploadImage']);
             $r->get('/orders', [OrderApiController::class, 'index']);
             $r->post('/orders/{code}/verify-dp', [OrderApiController::class, 'verifyDp']);
+            $r->post('/orders/{code}/cancel', [OrderApiController::class, 'cancel']);
 
             $r->get('/stock', [StockApiController::class, 'index']);
             $r->post('/stock', [StockApiController::class, 'store']);

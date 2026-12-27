@@ -128,4 +128,44 @@ final class OrderModel extends Model
             'code'   => $orderCode,
         ]);
     }
+
+    public function cancelOrderWithInventory(string $orderCode): array
+    {
+        $this->db->beginTransaction();
+        try {
+            $order = $this->fetchOne(
+                'SELECT * FROM orders WHERE order_code = :code LIMIT 1 FOR UPDATE',
+                ['code' => $orderCode]
+            );
+            if (!$order) {
+                $this->db->rollBack();
+                return ['ok' => false, 'status_code' => 404, 'message' => 'Order tidak ditemukan.'];
+            }
+            if ((string)($order['dp_status'] ?? '') === 'Dibatalkan') {
+                $this->db->rollBack();
+                return ['ok' => false, 'status_code' => 409, 'message' => 'Pesanan ini sudah dibatalkan sebelumnya.'];
+            }
+
+            $restored = [];
+            if ((int)($order['stock_deducted'] ?? 0) === 1) {
+                $restored = (new InventoryService())->restoreForOrder(
+                    $orderCode,
+                    (string)($order['customer_name'] ?? 'Pelanggan')
+                );
+            }
+
+            $this->execute(
+                "UPDATE orders SET dp_status = 'Dibatalkan', dp_paid = 0, remaining_amount = 0, stock_deducted = 0 WHERE order_code = :code",
+                ['code' => $orderCode]
+            );
+
+            $this->db->commit();
+            return ['ok' => true, 'restored' => $restored];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
 }

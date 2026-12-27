@@ -26,8 +26,10 @@
             <select id="statusFilter" class="w-full rounded-xl border border-stone-200 px-3 py-1.5 text-xs font-semibold outline-none focus:border-blush-500 sm:w-auto">
               <option value="ALL">Semua Status</option>
               <option value="Menunggu Verifikasi DP">Menunggu Verifikasi DP</option>
+              <option value="Menunggu Verifikasi Lunas">Menunggu Verifikasi Lunas</option>
               <option value="DP Terverifikasi">DP Terverifikasi</option>
               <option value="Lunas">Lunas</option>
+              <option value="Dibatalkan">Dibatalkan</option>
             </select>
           </div>
         </div>
@@ -120,17 +122,21 @@
 
     function renderStats(state) {
       const totalOrders = state.orders.length;
+      const cancelledCount = state.orders.filter(o => o.dpStatus === "Dibatalkan").length;
       const waitCount = state.orders.filter(o => o.dpStatus.includes("Menunggu")).length;
-      const omzet = state.orders.reduce((acc, o) => acc + o.totalAmount, 0);
+      const omzet = state.orders
+        .filter(o => o.dpStatus !== "Dibatalkan")
+        .reduce((acc, o) => acc + o.totalAmount, 0);
       document.getElementById("statsRow").innerHTML = `
         <div class="rounded-xl border border-stone-200 bg-card px-4 py-2 text-xs">
           <span class="text-stone-500">Total Order:</span> <strong class="text-ink">${totalOrders}</strong>
+          ${cancelledCount > 0 ? `<span class="ml-1 text-rose-600">(${cancelledCount} batal)</span>` : ""}
         </div>
         <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs">
           <span class="text-amber-700">Perlu Cek DP:</span> <strong class="text-amber-900">${waitCount}</strong>
         </div>
         <div class="rounded-xl border border-stone-200 bg-card px-4 py-2 text-xs">
-          <span class="text-stone-500">Nilai Order:</span> <strong class="text-blush-700">${formatRp(omzet)}</strong>
+          <span class="text-stone-500">Nilai Order Aktif:</span> <strong class="text-blush-700">${formatRp(omzet)}</strong>
         </div>
       `;
     }
@@ -171,14 +177,13 @@
 
       const pg = paginateRows("admin_orders", list, 5);
       tbody.innerHTML = pg.items.map(o => {
-        const badgeCls = o.dpStatus === "Lunas" || o.dpStatus === "DP Terverifikasi"
-          ? "bg-sage-100 text-sage-700"
-          : "bg-amber-100 text-amber-800";
+        const isCancelled = o.dpStatus === "Dibatalkan";
+        const badgeCls = getOrderStatusBadgeClass(o.dpStatus);
 
         return `
-          <tr class="hover:bg-stone-50">
+          <tr class="${isCancelled ? "bg-rose-50/30 opacity-80" : "hover:bg-stone-50"}">
             <td class="p-3 align-top">
-              <div class="font-bold text-ink">${o.orderCode}</div>
+              <div class="font-bold text-ink ${isCancelled ? "line-through text-stone-500" : ""}">${o.orderCode}</div>
               <div class="font-semibold text-stone-700">${o.customerName}</div>
               <div class="text-[11px] text-stone-400">${o.customerWa}</div>
             </td>
@@ -195,7 +200,7 @@
               <div class="mt-1 text-[11px] text-stone-500">${o.fulfillment} • ${o.schedule}</div>
             </td>
             <td class="p-3 align-top whitespace-nowrap">
-              <div>Total: <strong>${formatRp(o.totalAmount)}</strong></div>
+              <div class="${isCancelled ? "line-through text-stone-400" : ""}">Total: <strong>${formatRp(o.totalAmount)}</strong></div>
               <div>DP: ${formatRp(o.dpPaid)}</div>
               <div>Sisa: <strong class="text-blush-700">${formatRp(o.remainingAmount)}</strong></div>
             </td>
@@ -216,8 +221,9 @@
               <div class="flex flex-wrap gap-1.5">
                 <button onclick="openReceiptModal('${o.orderCode}', 'THERMAL')" class="rounded-lg border border-stone-200 bg-card px-2.5 py-1.5 text-[11px] font-semibold hover:border-blush-500 hover:text-blush-700">Cetak Struk</button>
                 <button onclick="openReceiptModal('${o.orderCode}', 'PDF')" class="rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:border-ink hover:bg-stone-100">Struk PDF</button>
-                ${o.dpStatus.includes("Menunggu") ? `<button onclick="verifyDp('${o.orderCode}')" class="rounded-lg bg-sage-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-sage-700">Verifikasi</button>` : ""}
-                ${o.remainingAmount > 0 && o.dpStatus === "DP Terverifikasi" ? `<button onclick="settleOrder('${o.orderCode}')" class="rounded-lg bg-blush-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blush-700">Lunasi</button>` : ""}
+                ${!isCancelled && o.dpStatus.includes("Menunggu") ? `<button onclick="verifyDp('${o.orderCode}')" class="rounded-lg bg-sage-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-sage-700">Verifikasi</button>` : ""}
+                ${!isCancelled && o.remainingAmount > 0 && o.dpStatus === "DP Terverifikasi" ? `<button onclick="settleOrder('${o.orderCode}')" class="rounded-lg bg-blush-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blush-700">Lunasi</button>` : ""}
+                ${!isCancelled ? `<button type="button" onclick="cancelOrderAction('${escapeHtml(o.orderCode)}', 'initDashboard')" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">Batalkan</button>` : ""}
               </div>
             </td>
           </tr>
@@ -329,9 +335,11 @@
     }
 
     function buildPdfReceiptHtml(s, ord, receiptLogo) {
-      const statusCls = ord.dpStatus === "Lunas" || ord.dpStatus === "DP Terverifikasi"
-        ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-        : "border-amber-300 bg-amber-50 text-amber-800";
+      const statusCls = ord.dpStatus === "Dibatalkan"
+        ? "border-rose-300 bg-rose-50 text-rose-800"
+        : ord.dpStatus === "Lunas" || ord.dpStatus === "DP Terverifikasi"
+          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+          : "border-amber-300 bg-amber-50 text-amber-800";
 
       return `
         <div class="flex flex-wrap items-start justify-between gap-4 border-b-2 border-stone-800 pb-4">

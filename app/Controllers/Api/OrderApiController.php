@@ -9,6 +9,7 @@ use App\Core\Request;
 use App\Models\OrderModel;
 use App\Models\StoreSetupModel;
 use App\Models\VoucherModel;
+use App\Services\AppStateService;
 use App\Services\PricingService;
 use App\Services\SchemaMigrator;
 
@@ -174,6 +175,32 @@ final class OrderApiController extends Controller
             return;
         }
         $this->json(['ok' => true, 'order_code' => $code, 'status' => 'DP Terverifikasi']);
+    }
+
+    public function cancel(Request $request): void
+    {
+        $code = mb_substr(trim((string)$request->param('code', '')), 0, 50);
+        if ($code === '') {
+            $this->json(['ok' => false, 'message' => 'Kode order wajib diisi.'], 422);
+            return;
+        }
+
+        $result = (new OrderModel())->cancelOrderWithInventory($code);
+        if (!$result['ok']) {
+            $this->json(
+                ['ok' => false, 'message' => $result['message'] ?? 'Gagal membatalkan pesanan.'],
+                (int)($result['status_code'] ?? 400)
+            );
+            return;
+        }
+
+        $this->json([
+            'ok'         => true,
+            'order_code' => $code,
+            'status'     => 'Dibatalkan',
+            'restored'   => $result['restored'],
+            'state'      => AppStateService::getAdminState(),
+        ]);
     }
 
     /**

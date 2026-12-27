@@ -72,7 +72,9 @@
     }
 
     function computeMonthlyPnl(state, ym) {
-      const ordersInMonth = (state.orders || []).filter(o => normalizeToIsoDate(o.createdAt || o.schedule).slice(0, 7) === ym);
+      const ordersInMonth = (state.orders || []).filter(o =>
+        o.dpStatus !== "Dibatalkan" && normalizeToIsoDate(o.createdAt || o.schedule).slice(0, 7) === ym
+      );
       let readySales = 0;
       let customSales = 0;
       let cashReceivedFromOrders = 0;

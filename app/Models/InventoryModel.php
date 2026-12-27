@@ -127,4 +127,15 @@ final class InventoryModel extends Model
         $item['stock'] = $nextStock;
         return $item;
     }
+
+    public function getNegativeMovementsByRef(string $refCode): array
+    {
+        return $this->fetchAll(
+            'SELECT inventory_item_id, SUM(ABS(delta)) AS qty
+             FROM inventory_movements
+             WHERE ref_code = :ref AND delta < 0
+             GROUP BY inventory_item_id',
+            ['ref' => $refCode]
+        );
+    }
 }

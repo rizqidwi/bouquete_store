@@ -518,7 +518,7 @@ function getAllCashEntries(state) {
   }));
 
   const orderCashIns = (state.orders || [])
-    .filter(o => Number(o.dpPaid || 0) > 0)
+    .filter(o => o.dpStatus !== "Dibatalkan" && Number(o.dpPaid || 0) > 0)
     .map(o => {
       const isoDate = normalizeToIsoDate(o.createdAt || o.schedule);
       return {
@@ -551,7 +551,7 @@ function getCustomerAnalytics(state) {
 
   return customers.map(c => {
     const cleanWa = normalizeWaIntl(c.wa);
-    const custOrders = orders.filter(o => normalizeWaIntl(o.customerWa) === cleanWa);
+    const custOrders = orders.filter(o => o.dpStatus !== "Dibatalkan" && normalizeWaIntl(o.customerWa) === cleanWa);
     const totalSpent = custOrders.reduce((acc, o) => acc + Number(o.totalAmount || 0), 0);
     const orderCount = custOrders.length;
     const lastOrder = custOrders[0] || null;
@@ -964,6 +964,10 @@ function ensurePaymentProofModal() {
           Buka Gambar Penuh
         </a>
         <div class="ml-auto flex flex-wrap gap-2">
+          <button id="gpmCancelBtn" type="button"
+            class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100">
+            Batalkan Pesanan
+          </button>
           <button id="gpmVerifyBtn" type="button"
             class="hidden rounded-xl bg-sage-600 px-4 py-2 text-xs font-bold text-white hover:bg-sage-700">
             Verifikasi Pembayaran
@@ -999,9 +1003,7 @@ function openPaymentProofModal(orderCode, onVerifiedFnName = "") {
   }
 
   const modal = ensurePaymentProofModal();
-  const badgeCls = ord.dpStatus === "Lunas" || ord.dpStatus === "DP Terverifikasi"
-    ? "bg-sage-100 text-sage-700"
-    : "bg-amber-100 text-amber-800";
+  const badgeCls = getOrderStatusBadgeClass(ord.dpStatus);
 
   document.getElementById("gpmOrderSubtitle").textContent = `${ord.orderCode} • ${ord.customerName} (${ord.customerWa})`;
   document.getElementById("gpmMetaCard").innerHTML = `
@@ -1040,6 +1042,17 @@ function openPaymentProofModal(orderCode, onVerifiedFnName = "") {
     openTabLink.classList.add("hidden");
   }
 
+  const cancelBtn = document.getElementById("gpmCancelBtn");
+  if (cancelBtn) {
+    if (ord.dpStatus !== "Dibatalkan") {
+      cancelBtn.classList.remove("hidden");
+      cancelBtn.onclick = () => cancelOrderAction(ord.orderCode, onVerifiedFnName);
+    } else {
+      cancelBtn.classList.add("hidden");
+      cancelBtn.onclick = null;
+    }
+  }
+
   const verifyBtn = document.getElementById("gpmVerifyBtn");
   if (ord.dpStatus.includes("Menunggu")) {
     verifyBtn.classList.remove("hidden");
@@ -1062,4 +1075,48 @@ function openPaymentProofModal(orderCode, onVerifiedFnName = "") {
 
   modal.classList.remove("hidden");
   modal.classList.add("flex");
+}
+
+function getOrderStatusBadgeClass(status) {
+  if (status === "Lunas") return "bg-sage-100 text-sage-700";
+  if (status === "DP Terverifikasi") return "bg-blush-100 text-blush-700";
+  if (status === "Dibatalkan") return "bg-rose-100 text-rose-700";
+  return "bg-amber-100 text-amber-800";
+}
+
+async function cancelOrderAction(orderCode, onDoneFnName = "") {
+  if (!orderCode) return;
+  const okConfirm = window.confirm(
+    `Batalkan pesanan ${orderCode}?\nStok produk/bahan yang sudah terpotong akan dikembalikan otomatis ke inventori.`
+  );
+  if (!okConfirm) return;
+
+  const res = await apiPostJson(`/api/v1/orders/${encodeURIComponent(orderCode)}/cancel`, {});
+  if (!res.ok) {
+    showToast(res.data?.message || "Gagal membatalkan pesanan.");
+    return;
+  }
+
+  if (res.data?.state) {
+    window.__INITIAL_STATE__ = res.data.state;
+  } else {
+    const state = loadStore();
+    const ord = (state.orders || []).find(o => o.orderCode === orderCode);
+    if (ord) {
+      ord.dpStatus = "Dibatalkan";
+      ord.dpPaid = 0;
+      ord.remainingAmount = 0;
+    }
+  }
+
+  closePaymentProofModal();
+  if (onDoneFnName && typeof window[onDoneFnName] === "function") {
+    window[onDoneFnName]();
+  }
+  const restoredCount = Array.isArray(res.data?.restored) ? res.data.restored.length : 0;
+  showToast(
+    restoredCount > 0
+      ? `Pesanan ${orderCode} dibatalkan (${restoredCount} item stok dikembalikan).`
+      : `Pesanan ${orderCode} berhasil dibatalkan.`
+  );
 }

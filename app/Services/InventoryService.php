@@ -104,4 +104,28 @@ final class InventoryService
 
         return $deducted;
     }
+
+    public function restoreForOrder(string $orderCode, string $customerName): array
+    {
+        $movements = $this->inventory->getNegativeMovementsByRef($orderCode);
+        $restored = [];
+
+        foreach ($movements as $mv) {
+            $qty = max(0, (int)($mv['qty'] ?? 0));
+            if ($qty <= 0) {
+                continue;
+            }
+            $updated = $this->inventory->adjustStock(
+                (int)$mv['inventory_item_id'],
+                $qty,
+                "Pembatalan Pesanan - {$customerName}",
+                $orderCode
+            );
+            if ($updated !== null) {
+                $restored[] = $updated;
+            }
+        }
+
+        return $restored;
+    }
 }
