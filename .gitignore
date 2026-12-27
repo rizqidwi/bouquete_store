@@ -1,0 +1,22 @@
+# Environment & Runtime State
+.env
+storage/installed.lock
+storage/sessions/*
+!storage/sessions/.gitkeep
+storage/ratelimit/*
+!storage/ratelimit/.gitkeep
+
+# Uploaded User Assets
+public/uploads/products/*
+!public/uploads/products/.gitkeep
+public/uploads/proofs/*
+!public/uploads/proofs/.gitkeep
+
+# Local SQLite Database
+database/*.sqlite
+database/*.sqlite3
+
+# Logs & OS Files
+*.log
+.DS_Store
+Thumbs.db

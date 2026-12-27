@@ -1,0 +1,14 @@
+Saya berencana ingin mengembangan sebuah e-commerce untuk pemesanan bouqet. Ada 2 pilihan pemesanan 
+1. Pemesanan langsung buket jadi sesuai dengan yang ada di daftar produk wibsite 
+2. Pemesanan custom. Pembeli dapat melakukan custom sesuai dengan budget yang mereka inginkan sepeti:
+    - Buket ukuran apa
+    - Buket jenis apa
+    - Isi buket nya apa
+    - Wrapping warna apa dan model nya
+
+3. Untuk pemesanaan custom mungkin lebih enak ada menu konfigurasi dan master datanya agar lebih fleksibel untuk memberikan add ons nya
+4. Pemesanan setelah di checkout mengirimkan ke nomor whatsapp 
+5. Ada setup toko
+6. Bisa cetak struk menggunakan printer bluetooth
+7. Untuk pembayaran menggunakan QRIS statis dan pembeli mewajibkan membayarkan DP dulu
+8. Untuk konfigurasi DP bisa di sesuaikan sendiri

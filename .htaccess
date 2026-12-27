@@ -1,0 +1,21 @@
+# Block direct web access to internal MVC folders, config, database, and hidden files
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block internal MVC directories and dotfiles
+    RewriteRule ^(app|config|database|docs|routes|storage)(/|$) - [F,L,NC]
+    RewriteRule (^|/)\. - [F,L]
+
+    # Do not rewrite already-routed public/ requests
+    RewriteRule ^public(/.*)?$ - [L,NC]
+
+    # Internally route Storefront (http://localhost/BouquetStore), custom Admin path, API & assets to public/
+    RewriteRule ^$ public/index.php [L]
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<FilesMatch "\.(sql|sqlite|sqlite3|log|ini|bak|env)$">
+    Require all denied
+</FilesMatch>

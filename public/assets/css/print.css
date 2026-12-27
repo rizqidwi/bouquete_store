@@ -1,0 +1,46 @@
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #receiptPrintArea,
+  #receiptPrintArea *,
+  #accountingPrintArea,
+  #accountingPrintArea *,
+  #voucherPrintArea,
+  #voucherPrintArea * {
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  #receiptPrintArea,
+  #accountingPrintArea,
+  #voucherPrintArea {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  #accountingPrintArea,
+  #voucherPrintArea {
+    width: 100% !important;
+  }
+  #voucherPrintModal,
+  #voucherPrintModalInner {
+    position: static !important;
+    overflow: visible !important;
+    max-height: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+  .voucher-print-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
